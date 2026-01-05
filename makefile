@@ -90,7 +90,7 @@
 # CROSS_BUILD = 1
 # TOOLCHAIN =
 # OVERRIDE_CC = cc
-# OVERRIDE_CXX = c++
+OVERRIDE_CXX = g++
 # OVERRIDE_LD = ld
 # OVERRIDE_AR = ar
 

@@ -160,6 +160,7 @@ end
 configuration { "osx*" }
 	includedirs {
 		MAME_DIR .. "3rdparty/bx/include/compat/osx",
+		"/opt/homebrew/include",
 	}
 
 configuration { "freebsd" }
