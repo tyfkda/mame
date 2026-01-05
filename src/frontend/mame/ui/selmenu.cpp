@@ -719,6 +719,7 @@ menu_select_launch::system_flags const &menu_select_launch::get_system_flags(gam
 
 void menu_select_launch::launch_system(mame_ui_manager &mui, game_driver const &driver, ui_software_info const *swinfo, std::string const *part, int const *bios)
 {
+fprintf(stderr, "menu_select_launch::launch_system: driver=%s swinfo=%p part=%p bios=%p\n", driver.name, swinfo, part, bios);
 	emu_options &moptions(mui.machine().options());
 	moptions.set_system_name(driver.name);
 

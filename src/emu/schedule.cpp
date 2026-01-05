@@ -453,6 +453,7 @@ void device_scheduler::timeslice()
 						exec->m_cycles_stolen = 0;
 						m_executing_device = exec;
 						*exec->m_icountptr = exec->m_cycles_running;
+// fprintf(stderr, "device_scheduler::timeslice()\n");
 						if (!call_debugger)
 							exec->run();
 						else

@@ -20,6 +20,7 @@ machine_manager::machine_manager(emu_options& options, osd_interface& osd) :
 	m_options(options),
 	m_machine(nullptr)
 {
+	fprintf(stderr, "machine_manager::machine_manager()\n");
 }
 
 

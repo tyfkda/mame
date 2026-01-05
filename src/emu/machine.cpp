@@ -83,6 +83,7 @@ running_machine::running_machine(const machine_config &_config, machine_manager 
 	, m_parameters(*this)
 	, m_scheduler(*this)
 {
+fprintf(stderr, "running_machine::running_machine\n");
 	memset(&m_base_time, 0, sizeof(m_base_time));
 
 	// set the machine on all devices
@@ -139,6 +140,7 @@ std::string running_machine::describe_context() const
 
 void running_machine::start()
 {
+fprintf(stderr, "running_machine::start\n");
 	// initialize basic can't-fail systems here
 	m_configuration = std::make_unique<configuration_manager>(*this);
 	m_input = std::make_unique<input_manager>(*this);
@@ -345,6 +347,7 @@ int running_machine::run(bool quiet)
 			auto profile = g_profiler.start(PROFILER_EXTRA);
 
 			// execute CPUs if not paused
+// fprintf(stderr, "running_machine::run(), paused=%d\n", m_paused);
 			if (!m_paused)
 				m_scheduler.timeslice();
 			// otherwise, just pump video updates and sound mapping updates through

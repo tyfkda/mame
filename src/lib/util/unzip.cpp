@@ -1649,6 +1649,7 @@ void m7z_file_cache_clear() noexcept;
 
 std::error_condition archive_file::open_zip(std::string_view filename, ptr &result) noexcept
 {
+// fprintf(stderr, "open_zip: %s\n", filename.data());
 	// ensure we start with a nullptr result
 	result.reset();
 

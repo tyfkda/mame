@@ -61,6 +61,7 @@ menu_select_game::menu_select_game(mame_ui_manager &mui, render_container &conta
 	, m_searched_fields(system_list::AVAIL_NONE)
 	, m_populated_favorites(false)
 {
+fprintf(stderr, "menu_select_game::menu_select_game(gamename=%s)\n", gamename ? gamename : "null");
 	std::string error_string, last_filter, sub_filter;
 	ui_options &moptions = mui.options();
 
@@ -216,6 +217,7 @@ bool menu_select_game::handle(event const *ev)
 	bool changed = false;
 	if (ev)
 	{
+fprintf(stderr, "menu_select_game::handle event iptkey=%d itemref=%p\n", ev->iptkey, ev->itemref);
 		if (dismiss_error())
 		{
 			// reset the error on any subsequent menu event
@@ -237,8 +239,10 @@ bool menu_select_game::handle(event const *ev)
 				switch (ev->iptkey)
 				{
 				case IPT_UI_SELECT:
+fprintf(stderr, "  focus=%d\n", get_focus());
 					if (get_focus() == focused_menu::MAIN)
 					{
+fprintf(stderr, "    populated=%d\n", m_populated_favorites);
 						if (m_populated_favorites)
 							changed = inkey_select_favorite(ev);
 						else
@@ -613,6 +617,7 @@ bool menu_select_game::inkey_select_favorite(const event *menu_event)
 {
 	ui_software_info *ui_swinfo = (ui_software_info *)menu_event->itemref;
 
+fprintf(stderr, "menu_select_game::inkey_select_favorite, ui_swinfo=%p (%s)\n", ui_swinfo, ui_swinfo ? ui_swinfo->shortname.c_str() : "*null*");
 	if ((uintptr_t)ui_swinfo == CONF_OPTS)
 	{
 		// special case for configure options
@@ -644,6 +649,7 @@ bool menu_select_game::inkey_select_favorite(const event *menu_event)
 	}
 	else if (ui_swinfo->startempty)
 	{
+fprintf(stderr, "  startempty\n");
 		driver_enumerator enumerator(machine().options(), *ui_swinfo->driver);
 		enumerator.next();
 
@@ -664,9 +670,11 @@ bool menu_select_game::inkey_select_favorite(const event *menu_event)
 
 		if (audit_passed(summary))
 		{
+fprintf(stderr, "    audit_passed\n");
 			// if everything looks good, schedule the new driver
 			if (!select_bios(*ui_swinfo->driver, false))
 			{
+fprintf(stderr, "      launch\n");
 				reselect_last::reselect(true);
 				launch_system(*ui_swinfo->driver);
 			}
@@ -681,6 +689,7 @@ bool menu_select_game::inkey_select_favorite(const event *menu_event)
 	}
 	else
 	{
+fprintf(stderr, "  else\n");
 		// first audit the system ROMs
 		driver_enumerator drv(machine().options(), *ui_swinfo->driver);
 		media_auditor auditor(drv);
@@ -693,6 +702,7 @@ bool menu_select_game::inkey_select_favorite(const event *menu_event)
 		}
 		else
 		{
+fprintf(stderr, "menu_select_game::inkey_select_favorite auditing software %s from list %s\n", ui_swinfo->shortname.c_str(), ui_swinfo->listname.c_str());
 			// now audit the software
 			software_list_device *swlist = software_list_device::find_by_name(*drv.config(), ui_swinfo->listname);
 			const software_info *swinfo = swlist->find(ui_swinfo->shortname);

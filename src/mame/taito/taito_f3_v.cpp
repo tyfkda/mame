@@ -511,6 +511,8 @@ void taito_f3_state::video_start()
 		}
 		pCFG++;
 	} while (pCFG->name);
+// m_game=GUNLOCK, extend=1, sprite lag=2
+fprintf(stderr, "Taito F3: Game %d, extend=%d, sprite lag=%d\n", m_game, pCFG->extend, pCFG->sprite_lag);
 
 	m_game_config = pCFG;
 

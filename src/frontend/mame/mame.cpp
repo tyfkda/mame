@@ -65,6 +65,7 @@ mame_machine_manager::mame_machine_manager(emu_options &options,osd_interface &o
 	m_firstrun(true),
 	m_autoboot_timer(nullptr)
 {
+	fprintf(stderr, "mame_machine_manager::mame_machine_manager()\n");
 }
 
 
@@ -234,6 +235,7 @@ void mame_machine_manager::start_luaengine()
 
 int mame_machine_manager::execute()
 {
+fprintf(stderr, "mame_machine_manager::execute()\n");
 	bool started_empty = false;
 
 	bool firstgame = true;

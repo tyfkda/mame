@@ -822,6 +822,7 @@ int rom_load_manager::read_rom_data(
 	u8 *base = region.base() + ROM_GETOFFSET(romp);
 
 	LOG("Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d reverse=%d\n", ROM_GETOFFSET(romp), numbytes, datamask, groupsize, skip, reversed);
+fprintf(stderr, "Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d reverse=%d\n", ROM_GETOFFSET(romp), numbytes, datamask, groupsize, skip, reversed);
 
 	// make sure the length was a whole multiple of the group size
 	if ((numbytes % groupsize) != 0)
@@ -935,6 +936,7 @@ void rom_load_manager::fill_rom_data(memory_region &region, const rom_entry *rom
 	u32 numbytes = ROM_GETLENGTH(romp);
 	int skip = ROM_GETSKIPCOUNT(romp);
 	u8 *base = region.base() + ROM_GETOFFSET(romp);
+fprintf(stderr, "    fill_rom_data: offs=%X len=%X skip=%d\n", ROM_GETOFFSET(romp), numbytes, skip);
 
 	// make sure we fill within the region space
 	if (ROM_GETOFFSET(romp) + numbytes > region.bytes())
@@ -1005,6 +1007,7 @@ void rom_load_manager::process_rom_entries(
 		const rom_entry *romp,
 		bool from_list)
 {
+fprintf(stderr, "rom_load_manager::process_rom_entries, memory_region=%s(0x%x), parent_region=%s\n", region.name().c_str(), region.bytes(), parent_region->name().c_str());
 	u32 lastflags = 0;
 	std::vector<std::string> tried_file_names;
 
@@ -1022,6 +1025,7 @@ void rom_load_manager::process_rom_entries(
 		if (ROMENTRY_ISRELOAD(romp))
 			throw emu_fatalerror("Error in RomModule definition: ROM_RELOAD not preceded by ROM_LOAD\n");
 
+fprintf(stderr, "  romp=%s, type=%d\n", ROM_GETNAME(romp), ROMENTRY_GETTYPE(romp));
 		if (ROMENTRY_ISFILL(romp))
 		{
 			if (!ROM_GETBIOSFLAGS(romp) || (ROM_GETBIOSFLAGS(romp) == bios))

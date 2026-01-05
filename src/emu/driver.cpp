@@ -199,6 +199,7 @@ ioport_constructor driver_device::device_input_ports() const
 
 void driver_device::device_start()
 {
+fprintf(stderr, "driver_device::device_start(), this=%p\n", this);
 	// reschedule ourselves to be last
 	for (device_t &test : device_enumerator(*this))
 		if (&test != this && !test.started())

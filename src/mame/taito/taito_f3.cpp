@@ -34,6 +34,7 @@
 #include "sound/okim6295.h"
 
 #include "speaker.h"
+#include <cstdio>
 
 
 /******************************************************************************/
@@ -4408,6 +4409,7 @@ void taito_f3_state::init_gseeker()
 
 void taito_f3_state::init_gunlock()
 {
+fprintf(stderr, "init_gunlock\n");
 	m_game=GUNLOCK;
 	tile_decode();
 }
