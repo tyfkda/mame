@@ -28,6 +28,8 @@ static const char copyright_notice[] =
 #include "m68kmusashi.h"
 #include "m68kdasm.h"
 
+#include "../../../stacktracer.hpp"
+
 // Generated data
 
 u16 m68000_musashi_device::m68ki_instruction_state_table[NUM_CPU_TYPES][0x10000]; /* opcode handler jump table */
@@ -832,6 +834,14 @@ bool m68000_musashi_device::memory_translate(int spacenum, int intention, offs_t
 void m68000_musashi_device::execute_run()
 {
 	m_initial_cycles = m_icount;
+
+{
+	static bool first_time = true;
+	if (first_time) {
+		first_time = false;
+		StackTracer::Dump();
+	}
+}
 
 	if (m_reset_cycles) {
 		/* Read the initial stack pointer and program counter */
