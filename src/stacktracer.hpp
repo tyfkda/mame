@@ -429,3 +429,13 @@ inline void StackTracer::Dump() {
 		fprintf(stderr, "%p: %s\n", stack_trace.traces[i], stack_trace.symbols[i].c_str());
 	}
 }
+
+template <typename T>
+inline std::string DemangleClassName(const T& obj) {
+	std::string org_name = std::string(typeid(obj).name());
+	std::regex pattern("^(\\d+)([\\w.\\?]+)$");
+	std::smatch sm;
+	if (std::regex_match(org_name, sm, pattern))
+		return sm[2];
+	return org_name;
+}
