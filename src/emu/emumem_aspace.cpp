@@ -506,6 +506,7 @@ private:
 
 void memory_manager::allocate(device_memory_interface &memory)
 {
+fprintf(stderr, "memory_manager::allocate, space_count=%d\n", memory.max_space_count());
 	for (int spacenum = 0; spacenum < memory.max_space_count(); ++spacenum)
 	{
 		// if there is a configuration for this space, we need an address space
@@ -513,6 +514,7 @@ void memory_manager::allocate(device_memory_interface &memory)
 		if (spaceconfig)
 		{
 			int level = emu::detail::handler_entry_dispatch_level(spaceconfig->addr_width());
+fprintf(stderr, "  %d: level=%d, endianness=%d, data_width=%d, addr_shift=%d\n", spacenum, level, spaceconfig->endianness(), spaceconfig->data_width(), spaceconfig->addr_shift());
 			// allocate one of the appropriate type
 			switch ((level << 8) | (spaceconfig->endianness() == ENDIANNESS_BIG ? 0x1000 : 0) |spaceconfig->data_width() | (spaceconfig->addr_shift() + 4))
 			{

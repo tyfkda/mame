@@ -25,6 +25,7 @@
 #include "emumem_hep.h"
 #include "emumem_het.h"
 
+#include "../stacktracer.hpp"
 
 //**************************************************************************
 //  DEBUGGING
@@ -293,13 +294,16 @@ memory_manager::~memory_manager()
 
 void memory_manager::initialize()
 {
+fprintf(stderr, "memory_manager::initialize\n");
 	// loop over devices and spaces within each device
 	std::vector<device_memory_interface *> memories;
 	for (device_memory_interface &memory : memory_interface_enumerator(machine().root_device()))
 	{
+fprintf(stderr, "  memory %p, %s\n", &memory, DemangleClassName(memory).c_str());
 		memories.push_back(&memory);
 		allocate(memory);
 	}
+fprintf(stderr, "  #memory=%zu\n", memories.size());
 
 	// construct and preprocess the address_map for each space
 	for (auto const memory : memories)
