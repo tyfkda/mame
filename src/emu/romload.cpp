@@ -791,6 +791,7 @@ std::unique_ptr<emu_file> rom_load_manager::open_rom_file(
 
 int rom_load_manager::rom_fread(emu_file *file, u8 *buffer, int length, const rom_entry *parent_region)
 {
+if (file != nullptr) fprintf(stderr, "rom_fread: filename=%s, path=%s, buffer=%p, length=%d, region=%s\n", file->filename(), file->fullpath(), buffer, length, parent_region->name().c_str());
 	if (file) // files just pass through
 		return file->read(buffer, length);
 
@@ -822,7 +823,7 @@ int rom_load_manager::read_rom_data(
 	u8 *base = region.base() + ROM_GETOFFSET(romp);
 
 	LOG("Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d reverse=%d\n", ROM_GETOFFSET(romp), numbytes, datamask, groupsize, skip, reversed);
-fprintf(stderr, "Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d reverse=%d\n", ROM_GETOFFSET(romp), numbytes, datamask, groupsize, skip, reversed);
+fprintf(stderr, "Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d reverse=%d, base=%p\n", ROM_GETOFFSET(romp), numbytes, datamask, groupsize, skip, reversed, base);
 
 	// make sure the length was a whole multiple of the group size
 	if ((numbytes % groupsize) != 0)
@@ -851,6 +852,7 @@ fprintf(stderr, "Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d rev
 		int evengroupcount((tempbufsize / groupsize) * groupsize);
 		int bytesleft((numbytes > evengroupcount) ? evengroupcount : numbytes);
 		u8 *bufptr(tempbuf.get());
+fprintf(stderr, "  numbytes=%d, left=%d, bufptr=%p\n", numbytes, bytesleft, bufptr);
 
 		// read as much as we can
 		LOG("  Reading %X bytes into buffer\n", bytesleft);
@@ -866,8 +868,11 @@ fprintf(stderr, "Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d rev
 			if (groupsize == 1)
 			{
 				// non-grouped data
-				for (int i = 0; i < bytesleft; i++, base += skip)
+				for (int i = 0; i < bytesleft; i++, base += skip) {
+if (i < 16)fprintf(stderr, "%p=%02x,", base, *bufptr);
 					*base = *bufptr++;
+				}
+fprintf(stderr, "\n");
 			}
 			else if (!reversed)
 			{
@@ -923,6 +928,16 @@ fprintf(stderr, "Loading ROM data: offs=%X len=%X mask=%02X group=%d skip=%d rev
 	}
 
 	LOG("  All done\n");
+// {
+//   auto len = ROM_GETLENGTH(romp);
+//   const u8* base = region.base();
+//   for (u32 i = 0; i < len; ++i) {
+//     if ((i & 15) == 0) fprintf(stderr, "%08x:", i);
+//     fprintf(stderr, " %02x", base[i]);
+//     if ((i & 15) == 15) fprintf(stderr, "\n");
+//   }
+//   if ((len & 15) != 0) fprintf(stderr, "\n");
+// }
 	return ROM_GETLENGTH(romp);
 }
 
