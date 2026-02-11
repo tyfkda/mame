@@ -1469,6 +1469,14 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
         done = 1;
         fprintf(stderr, "clip: %d,%d,%d,%d\n", cliprect.left(), cliprect.top(), cliprect.right(), cliprect.bottom());
     }
+    {
+        // 下位8ビット：キャラクタ?
+        // 上位8ビット：属性?
+        textram_w(39+64* 0, 0x4046, -1);  // 左上 0x4046
+        textram_w( 0+64* 0, 0x4146, -1);  // 左下  bit8: 上下反転
+        textram_w(39+64*27, 0xc046, -1);  // 右上  bit15: 左右反転
+        textram_w( 0+64*27, 0xc146, -1);  // 右上
+    }
 
     const int W = 8;
     static int x = 0, y = 0, c = 0xffff8000;
