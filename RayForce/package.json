@@ -11,6 +11,7 @@
   "license": "ISC",
   "type": "module",
   "devDependencies": {
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.2",
+    "pngjs": "^7.0.0"
   }
 }
