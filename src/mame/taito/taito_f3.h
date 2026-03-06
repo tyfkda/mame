@@ -387,6 +387,8 @@ protected:
 	u8 m_twidth_mask_bit = 0;
 	std::unique_ptr<tempsprite[]> m_spritelist;
 	const tempsprite *m_sprite_end = nullptr;
+	std::unique_ptr<tempsprite[]> m_spritelist_fb;
+	int m_sprite_count_fb = 0;
 	bool m_sprite_bank = 0;
 	//f3_line_inf m_line_data{};
 	const F3config *m_game_config = nullptr;

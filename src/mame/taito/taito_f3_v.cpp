@@ -519,6 +519,8 @@ fprintf(stderr, "Taito F3: Game %d, extend=%d, sprite lag=%d\n", m_game, pCFG->e
     create_tilemaps(m_game_config->extend);
 
     m_spritelist = std::make_unique<tempsprite[]>(0x400);
+    m_spritelist_fb = std::make_unique<tempsprite[]>(0x400);
+    m_sprite_count_fb = 0;
     m_sprite_end = &m_spritelist[0];
     m_vram_layer = &machine().tilemap().create(*m_gfxdecode, tilemap_get_info_delegate(*this, FUNC(taito_f3_state::get_tile_info_text)), TILEMAP_SCAN_ROWS, 8, 8, 64, 64);
     m_pixel_layer = &machine().tilemap().create(*m_gfxdecode, tilemap_get_info_delegate(*this, FUNC(taito_f3_state::get_tile_info_pixel)), TILEMAP_SCAN_COLS, 8, 8, 64, 32);
@@ -1437,12 +1439,29 @@ void taito_f3_state::draw_sprites(const rectangle &cliprect)
         m_sprite_framebuffer.fill(0);
     }
 
+    // Save current sprite list for debug drawing
+    m_sprite_count_fb = m_sprite_end - &m_spritelist[0];
+    if (m_sprite_count_fb > 0)
+        std::copy_n(&m_spritelist[0], m_sprite_count_fb, &m_spritelist_fb[0]);
+
     for (const auto *spr = m_sprite_end; spr-- != &m_spritelist[0]; ) {
         f3_drawgfx(*spr, cliprect);
     }
 }
 
 /******************************************************************************/
+static void draw_rectangle(bitmap_rgb32 &bitmap, const rectangle &cliprect, int x1, int y1, int x2, int y2, u32 color)
+{
+    for (int i = x1; i <= x2; i++) {
+        if (cliprect.contains(i, y1)) bitmap.pix(y1, i) = color;
+        if (cliprect.contains(i, y2)) bitmap.pix(y2, i) = color;
+    }
+    for (int i = y1; i <= y2; i++) {
+        if (cliprect.contains(x1, i)) bitmap.pix(i, x1) = color;
+        if (cliprect.contains(x2, i)) bitmap.pix(i, x2) = color;
+    }
+}
+
 u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, const rectangle &cliprect)
 {
     machine().tilemap().set_flip_all(m_flipscreen ? (TILEMAP_FLIPY | TILEMAP_FLIPX) : 0);
@@ -1450,45 +1469,38 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
     bitmap.fill(0, cliprect);
 
     // TODO: presumably "sprite lag" is timing of sprite ram/framebuffer access.
+    auto draw_debug_rects = [&]() {
+        for (int i = 0; i < m_sprite_count_fb; i++) {
+            const tempsprite *spr = &m_spritelist_fb[i];
+            fixed8 dy8 = spr->y + (m_flipscreen ? 0 : 255);
+            int y1 = dy8 >> 8;
+            int y2 = (dy8 + 15 * spr->scale_y) >> 8;
+
+            fixed8 dx8 = spr->x + 128;
+            int x1 = dx8 >> 8;
+            int x2 = (dx8 + 15 * spr->scale_x) >> 8;
+
+            draw_rectangle(bitmap, cliprect, x1, y1, x2, y2, 0xffffffff);
+        }
+    };
+
     if (m_sprite_lag == 0) {
         get_sprite_info();
         draw_sprites(cliprect);
         scanline_draw(bitmap, cliprect);
+        draw_debug_rects();
     } else if (m_sprite_lag == 1) {
         scanline_draw(bitmap, cliprect);
+        draw_debug_rects();
         get_sprite_info();
         draw_sprites(cliprect);
     } else { // 2
         scanline_draw(bitmap, cliprect);
+        draw_debug_rects();
         draw_sprites(cliprect);
         get_sprite_info();
     }
-{
-    static int done;
-    if (!done) {
-        done = 1;
-        fprintf(stderr, "clip: %d,%d,%d,%d\n", cliprect.left(), cliprect.top(), cliprect.right(), cliprect.bottom());
-    }
-    {
-        // 下位8ビット：キャラクタ?
-        // 上位8ビット：属性?
-        textram_w(39+64* 0, 0x4046, -1);  // 左上 0x4046
-        textram_w( 0+64* 0, 0x4146, -1);  // 左下  bit8: 上下反転
-        textram_w(39+64*27, 0xc046, -1);  // 右上  bit15: 左右反転
-        textram_w( 0+64*27, 0xc146, -1);  // 右上
-    }
-
-    const int W = 8;
-    static int x = 0, y = 0, c = 0xffff8000;
-    c += 8;
-    for (int yy = 0; yy < W; ++yy) {
-        for (int xx = 0; xx < W; ++xx) {
-            bitmap.pix(y + yy, x + xx) = c;
-        }
-    }
-    x += 1; if (x >= cliprect.right() - W) x = cliprect.left();
-    y += 1; if (y >= cliprect.bottom() - W) y = cliprect.top();
-}
 
     return 0;
 }
+
