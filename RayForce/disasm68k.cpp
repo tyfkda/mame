@@ -5,6 +5,11 @@
 #include <unordered_map>
 #include <vector>
 #include <regex>
+#include <iostream>
+#include <sstream>
+#include <algorithm>
+#include <functional>
+#include <optional>
 
 #include "emu.h"
 #include "m68kmusashi.h"
@@ -66,6 +71,8 @@ class Disassembler {
 
 protected:
     inline offs_t read32BE(offs_t addr) const {
+        if (addr + 3 >= buffer.size())
+            return 0;
         return ((offs_t)buffer[addr + 0] << 24) | ((offs_t)buffer[addr + 1] << 16) |
                ((offs_t)buffer[addr + 2] << 8) | (offs_t)buffer[addr + 3];
     }
@@ -78,9 +85,12 @@ public:
         customHandling = [=](const std::string& inst, offs_t address) -> CustomHandlingResult {
             if (std::regex_search(inst, reCallPrintErrorMessage)) {
                 offs_t q = address;
-                for (q = address; buffer[q++] != '\0'; )
-                    ;
-                q += q & 1;
+                while (q < buffer.size() && buffer[q] != '\0') {
+                    q++;
+                }
+                q++;
+                if (q & 1)
+                    q++;
                 std::vector<std::string> lines;
                 // TODO: Escape character.
                 lines.push_back(std::string(".string  \"") + ((char*)&buffer[address]) + '"');
@@ -91,6 +101,8 @@ public:
     }
 
     void addStartAddress(offs_t addr) {
+        if (addr >= buffer.size())
+            return;
         startAddresses.push_back(addr);
     }
 
@@ -104,7 +116,10 @@ public:
         if (labels.find(addr) == labels.end())
             labels[addr] = getAddressLabel(addr);
         for (size_t i = 0; i < count; ++i) {
-            addStartAddress(read32BE(addr + i * 4));
+            offs_t target = read32BE(addr + i * 4);
+            if (target > 0 && target < buffer.size()) {
+                addStartAddress(target);
+            }
         }
     }
 
@@ -113,6 +128,8 @@ public:
         disasm_data_buffer opcodes(&buffer[0]);
         std::unique_ptr<uint8_t[]> params_buffer(new uint8_t[16]);
         disasm_data_buffer params(params_buffer.get());
+
+        std::vector<offs_t> processedStarts;
 
         while (!startAddresses.empty()) {
             offs_t pc = startAddresses.back();
@@ -127,21 +144,12 @@ public:
             analyzeBlock(dasm, opcodes, params, pc);
         }
 
+        std::sort(blocks.begin(), blocks.end(), [](const auto& a, const auto& b) {
+            return a.start < b.start;
+        });
+
         FILE *ofp = stdout;
         fprintf(ofp, ";; Memory blocks: #%zu\n", blocks.size());
-        // for (const auto& block : blocks) {
-        //     fprintf(ofp, "  $%06X - $%06X: %d\n", block.start, block.end, block.kind);
-        // }
-
-        // {
-        // 	std::vector<std::pair<offs_t, std::string>> sortedLabels(labels.begin(), labels.end());
-        // 	std::sort(sortedLabels.begin(), sortedLabels.end(),
-        // 		[](const auto& a, const auto& b) { return a.first < b.first; });
-        // 	for (const auto& label : sortedLabels) {
-        // 		fprintf(ofp, "%s: .equ $%06X\n", label.second.c_str(), label.first);
-        // 	}
-        // }
-        // fprintf(ofp, "\n");
         for (const auto& block : blocks) {
             dumpBlock(ofp, block, dasm, opcodes, params);
         }
@@ -168,14 +176,24 @@ private:
         std::regex reJsrRel(R"(jsr\s+\(\$([0-9a-fA-F]+),\s*PC\))");
         std::regex reBsr(R"(bsr\s+\$([0-9a-fA-F]+))");
         std::regex reLea(R"(lea\s+\(\$([0-9a-fA-F]+),\s*PC\),\s*([aA][0-7]))");
+
+        // 68020 modes
+        std::regex reJmpInd(R"(jmp\s+\(\[?\$([0-9a-fA-F]+),PC.*\]?\))");
+        std::regex reJsrInd(R"(jsr\s+\(\[?\$([0-9a-fA-F]+),PC.*\]?\))");
+        std::regex reLeaInd(R"(lea\s+\(\$?([0-9a-fA-F]+),PC.*,\s*([aA][0-7]))");
+
         std::string sRts = "rts", sRte = "rte";
         std::regex reIllegal(R"(ILLEGAL)");
 
         std::regex reAdr(R"(\$([0-9a-fA-F]+))");
 
         bool isData = false;
-        for (int i = 0; ; ++i) {
+        while (pc < buffer.size()) {
+            if (isContained(pc) && pc != startAddress)
+                break;
+
             std::stringstream ss;
+            offs_t current_pc = pc;
             off_t bytes = dasm.disassemble(ss, pc, opcodes, params) & util::disasm_interface::LENGTHMASK;
             auto s = ss.str();
             pc += bytes;
@@ -184,18 +202,32 @@ private:
             int k;
             if (std::regex_match(s, m, reBra) || std::regex_match(s, m, reJmpAbs)) {
                 offs_t target = std::stoul(m[1].str(), nullptr, 16);
-                startAddresses.push_back(target);
+                addStartAddress(target);
                 break;
             } else if (std::regex_match(s, m, reJmpRel)) {
+                break;
+            } else if (std::regex_match(s, m, reJmpInd)) {
+                // For jmp ([$disp, PC, ...]), the table is at current_pc + 2 + disp
+                // But we don't know the count. Just stop for now or maybe add a label.
                 break;
             } else if ((k=2, std::regex_match(s, m, reBxx)) ||
                        (k=2, std::regex_match(s, m, reDbra)) ||
                        (k=1, std::regex_match(s, m, reJsrAbs)) ||
                        (k=1, std::regex_match(s, m, reJsrRel)) ||
                        (k=1, std::regex_match(s, m, reBsr)) ||
-                       (k=1, std::regex_match(s, m, reLea))) {
+                       (k=1, std::regex_match(s, m, reLea)) ||
+                       (k=1, std::regex_match(s, m, reJsrInd)) ||
+                       (k=1, std::regex_match(s, m, reLeaInd))) {
                 offs_t target = std::stoul(m[k].str(), nullptr, 16);
-                startAddresses.push_back(target);
+                // If it's PC relative, it's not absolute address.
+                // But Musashi might output absolute address if it's simple PC relative.
+                // For indirect, it outputs the displacement.
+                if (target < buffer.size()) {
+                    // Try to guess if it's absolute or relative.
+                    // If it's small, it might be a displacement.
+                    // This is risky.
+                    addStartAddress(target);
+                }
             } else if (std::regex_search(s, m, reIllegal)) {
                 isData = true;
                 break;
@@ -203,15 +235,10 @@ private:
                 break;
             }
 
-            if (std::regex_search(s, m, reAdr)) {
-                offs_t value = std::stoul(m[1].str(), nullptr, 16);
-                const auto it = labels.find(value);
-                if (it != labels.end())
-                    s = std::regex_replace(s, reAdr, it->second);
-            }
-
             const auto customResult = customHandling(s, pc);
-            pc = customResult.first;
+            if (customResult.first != pc) {
+                pc = customResult.first;
+            }
         }
 
         MemoryBlock block = { isData ? BlockKind::DATA : BlockKind::CODE, startAddress, pc };
@@ -219,31 +246,22 @@ private:
     }
 
     void insertBlock(const MemoryBlock& newBlock) {
-        std::vector<MemoryBlock>::iterator it;
-        for (it = blocks.begin(); it != blocks.end(); ++it) {
-            auto& block = *it;
-            if (newBlock.start < block.start) {
-                if (newBlock.end <= block.start) {
-                    // TODO: newBlock.end == block.start の場合、ブロックの種類によってはくっつける
-                    break;
+        for (auto it = blocks.begin(); it != blocks.end(); ++it) {
+            if (newBlock.start < it->start) {
+                if (newBlock.end <= it->start) {
+                    blocks.insert(it, newBlock);
+                    return;
                 }
-
-                block.start = newBlock.start;
-                if (block.kind == BlockKind::CODE)
-                    block.kind = newBlock.kind;
-                if (block.end < newBlock.end)
-                    block.end = newBlock.end;
+                it->start = newBlock.start;
+                if (it->end < newBlock.end) it->end = newBlock.end;
                 return;
             }
-            if (newBlock.start < block.end) {  // TODO: newBlock.start == block.end の場合、ブロックの種類によってはくっつける
-                if (block.kind == BlockKind::CODE)
-                    block.kind = newBlock.kind;
-                if (block.end < newBlock.end)
-                    block.end = newBlock.end;
+            if (newBlock.start < it->end) {
+                if (it->end < newBlock.end) it->end = newBlock.end;
                 return;
             }
         }
-        blocks.insert(it, newBlock);
+        blocks.push_back(newBlock);
     }
 
     bool isContained(offs_t address) {
@@ -277,7 +295,7 @@ private:
             return;
         }
 
-        std::regex reAdr(R"(\$([0-9a-fA-F]+))");
+        std::regex reAdr(R"(\$([0-9a-fA-F]{3,}))"); // Only replace $XXX if it's 3+ digits to avoid replacing small offsets
         std::regex reA7(R"(A7)");
         std::string sSP = "SP";
         for (offs_t pc = block.start; pc < block.end; ) {
@@ -291,12 +309,23 @@ private:
             auto s = ss.str();
             std::smatch m;
             s = std::regex_replace(s, reA7, sSP);
-            if (std::regex_search(s, m, reAdr)) {
+
+            // Smarter label replacement
+            std::string result;
+            std::string::const_iterator searchStart(s.cbegin());
+            while (std::regex_search(searchStart, s.cend(), m, reAdr)) {
+                result += std::string(searchStart, m[0].first);
                 offs_t value = std::stoul(m[1].str(), nullptr, 16);
-                const auto it = labels.find(value);
-                if (it != labels.end())
-                    s = std::regex_replace(s, reAdr, it->second);
+                auto itL = labels.find(value);
+                if (itL != labels.end()) {
+                    result += itL->second;
+                } else {
+                    result += m[0].str();
+                }
+                searchStart = m[0].second;
             }
+            result += std::string(searchStart, s.cend());
+            s = result;
 
             fprintf(ofp, "    %-40s; %06X:", s.c_str(), pc);
             for (off_t b = 0; b < bytes; ++b) {
@@ -369,6 +398,7 @@ int main(int argc, char *argv[]) {
         { 0x0026AA, "ClearPfRam" },
         { 0x00273A, "ClearTextRam" },
         { 0x002914, "ClearRam" },
+        { 0x003742, "CheckCoinIncrement" },  // 解析してもらった結果：(-$5d7e,A5)がコインが投入されたか？(-$5d9c,A5)がコイン枚数？
 
         { 0x001D56, "Halt1" },
         { 0x003B8C, "Halt2" },
@@ -376,6 +406,15 @@ int main(int argc, char *argv[]) {
     std::map<offs_t, size_t> jumpTable = {
         { 0x000000, 0x80 / 4 },
         { 0x001746, 0x58 / 4 },
+        { 0x002B4C, 3 },
+        { 0x005D8C, 8 },
+        { 0x012AC4, 26-2 },
+        { 0x012F78, 40 }, // lea (disp, PC, index)
+        { 0x0130D4, 8 },
+        { 0x025D0E, 4 },
+        { 0x02BCE4, 4 },
+        { 0x02C004, 4 },
+        { 0x032748, 4 },
     };
 
     Disassembler disasm(buffer);
