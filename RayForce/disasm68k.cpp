@@ -1,15 +1,13 @@
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
-
-#include <map>
-#include <unordered_map>
-#include <vector>
-#include <regex>
-#include <iostream>
-#include <sstream>
-#include <algorithm>
 #include <functional>
 #include <optional>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 #include "emu.h"
 #include "m68kmusashi.h"
@@ -50,8 +48,10 @@ std::vector<uint8_t> loadFile(const char* filename) {
 
 enum class BlockKind {
     CODE,
-    DATA,
     JUMP_TABLE,
+    STRING,
+    DATA,
+    UNKONWN,
 };
 
 struct MemoryBlock {
@@ -81,19 +81,18 @@ public:
     Disassembler(std::vector<uint8_t>& buffer_)
         : buffer(buffer_) {
 
-        std::regex reCallPrintErrorMessage(R"(^jsr\s+PrintErrorMessage\.l)");
+        std::regex reCallPrintErrorMessage(R"(^jsr\s+\b(PrintErrorMessage|PrintLargeText)\b)");
         customHandling = [=](const std::string& inst, offs_t address) -> CustomHandlingResult {
             if (std::regex_search(inst, reCallPrintErrorMessage)) {
                 offs_t q = address;
-                while (q < buffer.size() && buffer[q] != '\0') {
-                    q++;
-                }
-                q++;
-                if (q & 1)
-                    q++;
+                while (q < buffer.size() && buffer[q++] != '\0')
+                    ;
                 std::vector<std::string> lines;
                 // TODO: Escape character.
                 lines.push_back(std::string(".string  \"") + ((char*)&buffer[address]) + '"');
+                lines.push_back(std::string(".align 2"));
+                if (q & 1)
+                    q++;
                 return { q, lines };
             }
             return { address, std::nullopt };
@@ -103,6 +102,9 @@ public:
     void addStartAddress(offs_t addr) {
         if (addr >= buffer.size())
             return;
+        if ((addr & 1) != 0) {
+            fprintf(stderr, "addStartAddress: $%06x is odd\n", addr);
+        }
         startAddresses.push_back(addr);
     }
 
@@ -110,9 +112,13 @@ public:
         labels = labels_;
     }
 
-    void setJumpTable(offs_t addr, size_t count) {
-        MemoryBlock block = { BlockKind::JUMP_TABLE, addr, addr + static_cast<offs_t>(count * 4) };
+    void addMemoryBlock(BlockKind kind, offs_t addr, offs_t size) {
+        MemoryBlock block = { kind, addr, addr + size };
         blocks.push_back(block);
+    }
+
+    void setJumpTable(offs_t addr, size_t count) {
+        addMemoryBlock(BlockKind::JUMP_TABLE, addr, count * 4);
         if (labels.find(addr) == labels.end())
             labels[addr] = getAddressLabel(addr);
         for (size_t i = 0; i < count; ++i) {
@@ -121,6 +127,25 @@ public:
                 addStartAddress(target);
             }
         }
+    }
+
+    void addStringStart(offs_t addr) {
+        if (addr >= buffer.size())
+            return;
+
+        offs_t q = addr;
+        while (q < buffer.size() && buffer[q] != '\0') {
+            q++;
+        }
+
+        addMemoryBlock(BlockKind::STRING, addr, q - addr);
+    }
+
+    void addData(offs_t addr, size_t size) {
+        if (addr >= buffer.size())
+            return;
+
+        addMemoryBlock(BlockKind::DATA, addr, size);
     }
 
     void disassemble() {
@@ -183,11 +208,12 @@ private:
         std::regex reLeaInd(R"(lea\s+\(\$?([0-9a-fA-F]+),PC.*,\s*([aA][0-7]))");
 
         std::string sRts = "rts", sRte = "rte";
-        std::regex reIllegal(R"(ILLEGAL)");
+        std::regex reIllegal(R"(\b; (ILLEGAL|opcode 1010)\b)");
 
         std::regex reAdr(R"(\$([0-9a-fA-F]+))");
 
-        bool isData = false;
+        bool unknown = false;
+        std::vector<offs_t> startAddresses;
         while (pc < buffer.size()) {
             if (isContained(pc) && pc != startAddress)
                 break;
@@ -202,7 +228,7 @@ private:
             int k;
             if (std::regex_match(s, m, reBra) || std::regex_match(s, m, reJmpAbs)) {
                 offs_t target = std::stoul(m[1].str(), nullptr, 16);
-                addStartAddress(target);
+                startAddresses.push_back(target);
                 break;
             } else if (std::regex_match(s, m, reJmpRel)) {
                 break;
@@ -222,14 +248,18 @@ private:
                 // If it's PC relative, it's not absolute address.
                 // But Musashi might output absolute address if it's simple PC relative.
                 // For indirect, it outputs the displacement.
+                if ((target & 1) != 0) {
+                    unknown = true;
+                    break;
+                }
                 if (target < buffer.size()) {
                     // Try to guess if it's absolute or relative.
                     // If it's small, it might be a displacement.
                     // This is risky.
-                    addStartAddress(target);
+                    startAddresses.push_back(target);
                 }
             } else if (std::regex_search(s, m, reIllegal)) {
-                isData = true;
+                unknown = true;
                 break;
             } else if (s == sRts || s == sRte) {
                 break;
@@ -240,8 +270,12 @@ private:
                 pc = customResult.first;
             }
         }
+        if (!unknown) {
+            for (auto addr : startAddresses)
+                addStartAddress(addr);
+        }
 
-        MemoryBlock block = { isData ? BlockKind::DATA : BlockKind::CODE, startAddress, pc };
+        MemoryBlock block = { unknown ? BlockKind::UNKONWN : BlockKind::CODE, startAddress, pc };
         insertBlock(block);
     }
 
@@ -273,7 +307,8 @@ private:
     }
 
     void dumpBlock(FILE* ofp, const MemoryBlock& block, m68k_disassembler& dasm, disasm_data_buffer& opcodes, disasm_data_buffer& params) {
-        if (block.kind == BlockKind::JUMP_TABLE) {
+        switch (block.kind) {
+        case BlockKind::JUMP_TABLE:
             fprintf(ofp, "%s:\n", labels[block.start].c_str());
             for (offs_t pc = block.start; pc < block.end; pc += 4) {
                 offs_t p = read32BE(pc);
@@ -293,6 +328,62 @@ private:
             }
             fprintf(ofp, "\n");
             return;
+        case BlockKind::STRING:
+            {
+                fprintf(ofp, "%s:\n", labels[block.start].c_str());
+
+                char buf[64];
+                snprintf(buf, sizeof(buf), ".string \"%s\"", &buffer[block.start]);
+
+                // std::stringbuf bin;
+                // for (off_t i = 0; ; ) {
+                // 	uint8_t c = buffer[block.start + i++];
+                // 	char hex[8];
+                // 	size_t len = snprintf(hex, sizeof(hex), " $%02x", c);
+                // 	bin.sputn(hex, len);
+                // 	if (c == 0)
+                // 		break;
+                // }
+                // fprintf(ofp, "    %-40s; %06X:%s\n", buf, block.start, bin.str().c_str());
+                fprintf(ofp, "    %-40s; %06X:\n", buf, block.start);
+                fprintf(ofp, "\n");
+            }
+            return;
+        case BlockKind::DATA:
+            {
+                fprintf(ofp, "%s:\n", labels[block.start].c_str());
+
+                char buf[64];
+                snprintf(buf, sizeof(buf), ".string \"%s\"", &buffer[block.start]);
+
+                std::stringbuf bin;
+                offs_t size = block.end - block.start;
+                offs_t lineStart = block.start;
+                constexpr offs_t N = 16;
+                for (off_t i = 0; i + 1 < size; i += 2) {
+                    if (i % N == 0) {
+                        if (i > 0) {
+                            fprintf(ofp, "    %s    ; %06X:\n", bin.str().c_str(), lineStart);
+                        }
+                        lineStart = block.start + i;
+                        bin.str("");
+                        bin.sputn(".dc.w ", 6);
+                    } else {
+                        bin.sputc(',');
+                    }
+                    uint16_t s = (buffer[block.start + i] << 8) + (buffer[block.start + i + 1]);
+                    char hex[16];
+                    size_t len = snprintf(hex, sizeof(hex), " $%04x", s);
+                    bin.sputn(hex, len);
+                }
+                fprintf(ofp, "    %s    ; %06X:\n", bin.str().c_str(), lineStart);
+                if ((size & 1) != 0) {
+
+                }
+                fprintf(ofp, "\n");
+            }
+            return;
+        default: break;
         }
 
         std::regex reAdr(R"(\$([0-9a-fA-F]{3,}))"); // Only replace $XXX if it's 3+ digits to avoid replacing small offsets
@@ -374,6 +465,8 @@ int main(int argc, char *argv[]) {
         { 0x660010, "CONTROL01_RAM" },
 
         { 0x000400, "OnBoot" },
+        { 0x000824, "ClearChrRam" },
+        { 0x000826, "ClearChrRamReturnToA0" },
         { 0x000A7C, "MakeReset" },
         { 0x000A98, "Interrupt_Nop" },
         { 0x0017FE, "RunCheckRam" },
@@ -382,6 +475,14 @@ int main(int argc, char *argv[]) {
         { 0x00186E, "runCheckPaletRamFailed" },
         { 0x001870, "checkRamWord" },
         { 0x001892, "RunCheckRamLong" },
+        { 0x0018C2, "WorkRamError" },
+        { 0x0018DA, "ColorRamError" },
+        { 0x0018EC, "RomError" },
+        { 0x001902, "FatalErrorAndHalt" },
+        { 0x001968, "WorkRamErrorStr" },
+        { 0x001979, "ScreenRamErrorStr" },
+        { 0x00198A, "ColorRamErrorStr" },
+        { 0x00199B, "RomErrorStr" },
         { 0x001a2e, "Interrupt2_BUS_ERROR" },
         { 0x001a64, "Interrupt3_ADDRESS_ERROR" },
         { 0x001a9e, "Interrupt4_ILLEGAL_INST" },
@@ -395,6 +496,8 @@ int main(int argc, char *argv[]) {
         { 0x001C6C, "PrintCpuStatus" },
         { 0x001D58, "PrintErrorMessage" },
         { 0x001E64, "PrintHex4" },  // 4hex = 16bit
+        { 0x0024C2, "PrintLargeText" },
+        { 0x002572, "printLargeTextOneChr" },
         { 0x0026AA, "ClearPfRam" },
         { 0x00273A, "ClearTextRam" },
         { 0x002914, "ClearRam" },
@@ -403,24 +506,40 @@ int main(int argc, char *argv[]) {
         { 0x001D56, "Halt1" },
         { 0x003B8C, "Halt2" },
     };
-    std::map<offs_t, size_t> jumpTable = {
+    std::unordered_map<offs_t, size_t> jumpTable = {
         { 0x000000, 0x80 / 4 },
         { 0x001746, 0x58 / 4 },
         { 0x002B4C, 3 },
         { 0x005D8C, 8 },
         { 0x012AC4, 26-2 },
-        { 0x012F78, 40 }, // lea (disp, PC, index)
+        { 0x012F78, 21 }, // lea (disp, PC, index)
         { 0x0130D4, 8 },
         { 0x025D0E, 4 },
         { 0x02BCE4, 4 },
         { 0x02C004, 4 },
         { 0x032748, 4 },
     };
+    std::unordered_map<offs_t, size_t> strings = {  // サイズはダミー
+        { 0x001968, 0 },
+        { 0x001979, 0 },
+        { 0x00198a, 0 },
+        { 0x00199b, 0 },
+    };
+    std::unordered_map<offs_t, size_t> datas = {
+        { 0x003162, 0x20 },
+    };
+
 
     Disassembler disasm(buffer);
     disasm.setLabels(labels);
     for (const auto& [addr, count] : jumpTable) {
         disasm.setJumpTable(addr, count);
+    }
+    for (const auto& [addr, _size] : strings) {
+        disasm.addStringStart(addr);
+    }
+    for (const auto& [addr, size] : datas) {
+        disasm.addData(addr, size);
     }
     disasm.disassemble();
 
