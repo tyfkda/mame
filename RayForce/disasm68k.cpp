@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
 #include <functional>
 #include <optional>
 #include <regex>
@@ -59,6 +60,69 @@ struct MemoryBlock {
     offs_t start;
     offs_t end;
 };
+
+struct Config {
+    std::unordered_map<offs_t, std::string> equs;
+    std::unordered_map<offs_t, std::string> labels;
+    std::unordered_map<offs_t, size_t> jumpTable;
+    std::vector<offs_t> strings;
+    std::unordered_map<offs_t, size_t> datas;
+};
+
+Config loadConfig(const char* filename) {
+    Config config;
+    std::ifstream ifs(filename);
+    if (!ifs.is_open()) {
+        fprintf(stderr, "Error opening config file: %s\n", filename);
+        return config;
+    }
+
+    std::string line;
+    std::string section;
+    std::regex reSection(R"(^(\w+):)");
+    std::regex reMapEntry(R"(^\s+(0x[0-9a-fA-F]+):\s*(.*))");
+    std::regex reListEntry(R"(^\s+-\s+(0x[0-9a-fA-F]+))");
+
+    while (std::getline(ifs, line)) {
+        // Remove comments
+        auto commentPos = line.find('#');
+        if (commentPos != std::string::npos) {
+            line = line.substr(0, commentPos);
+        }
+
+        std::smatch m;
+        if (std::regex_search(line, m, reSection)) {
+            section = m[1].str();
+            continue;
+        }
+
+        if (section == "equs" || section == "labels") {
+            if (std::regex_search(line, m, reMapEntry)) {
+                offs_t addr = std::stoul(m[1].str(), nullptr, 16);
+                std::string name = m[2].str();
+                // trim whitespace from name
+                name.erase(name.begin(), std::find_if(name.begin(), name.end(), [](unsigned char ch) { return !std::isspace(ch); }));
+                name.erase(std::find_if(name.rbegin(), name.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), name.end());
+                
+                if (section == "equs") config.equs[addr] = name;
+                else config.labels[addr] = name;
+            }
+        } else if (section == "jumpTable" || section == "datas") {
+            if (std::regex_search(line, m, reMapEntry)) {
+                offs_t addr = std::stoul(m[1].str(), nullptr, 16);
+                size_t val = std::stoul(m[2].str(), nullptr, 0);
+                if (section == "jumpTable") config.jumpTable[addr] = val;
+                else config.datas[addr] = val;
+            }
+        } else if (section == "strings") {
+            if (std::regex_search(line, m, reListEntry)) {
+                offs_t addr = std::stoul(m[1].str(), nullptr, 16);
+                config.strings.push_back(addr);
+            }
+        }
+    }
+    return config;
+}
 
 class Disassembler {
     std::vector<uint8_t>& buffer;
@@ -487,139 +551,26 @@ private:
 };
 
 int main(int argc, char *argv[]) {
-    if (argc < 2) {
-        fprintf(stderr, "Usage: disasm <file>\n");
+    if (argc < 3) {
+        fprintf(stderr, "Usage: disasm <file> <config.yaml>\n");
         return 1;
     }
 
     const char *filename = argv[1];
+    const char *configFilename = argv[2];
     std::vector<uint8_t> buffer = loadFile(filename);
-
-    // TODO: JSONなどで設定できるようにする
-    std::unordered_map<offs_t, std::string> equs = {
-        { 0x400000, "RAM_TOP" },
-        { 0x408000, "RAM_MIDDLE" },
-        { 0x41FFFC, "STACK_BOTTOM" },
-        { 0x440000, "PALET_RAM" },
-        { 0x4a0000, "CONTROL_RAM" },
-        { 0x4c0000, "TIMER_RAM" },
-        { 0x600000, "SPRITE_RAM" },
-        { 0x61c000, "TEXT_RAM" },
-        { 0x61e000, "CHARA_RAM" },
-        { 0x620000, "LINE_RAM" },
-        { 0x630000, "PIVOT_RAM" },
-        { 0x660000, "CONTROL00_RAM" },
-        { 0x660010, "CONTROL01_RAM" },
-    };
-    std::unordered_map<offs_t, std::string> labels = {
-        { 0x000400, "OnBoot" },
-        { 0x000656, "SetupPalette" },
-        { 0x000672, "Rgb555To0888" },
-        { 0x0006A0, "paletRedTable" },
-        { 0x000720, "paletGreenTable" },
-        { 0x0007A0, "paletBlueTable" },
-        { 0x000824, "ClearChrRam" },
-        { 0x000826, "ClearChrRamReturnToA0" },
-        { 0x000A7C, "MakeReset" },
-        { 0x000A98, "Interrupt_Nop" },
-        { 0x000A9C, "Irq3" },
-        { 0x000AA4, "jumpToMakeReset" },
-        { 0x000AAC, "Irq2_VBlankInterrupt" },
-        { 0x0017FE, "RunCheckRam" },
-        { 0x001832, "runCheckRamFailed" },
-        { 0x001836, "RunCheckPaletRam" },
-        { 0x00186E, "runCheckPaletRamFailed" },
-        { 0x001870, "checkRamWord" },
-        { 0x001892, "RunCheckRamLong" },
-        { 0x0018C2, "WorkRamError" },
-        { 0x0018DA, "ColorRamError" },
-        { 0x0018EC, "RomError" },
-        { 0x001902, "FatalErrorAndHalt" },
-        { 0x001968, "WorkRamErrorStr" },
-        { 0x001979, "ScreenRamErrorStr" },
-        { 0x00198A, "ColorRamErrorStr" },
-        { 0x00199B, "RomErrorStr" },
-        { 0x001a2e, "Interrupt2_BUS_ERROR" },
-        { 0x001a64, "Interrupt3_ADDRESS_ERROR" },
-        { 0x001a9e, "Interrupt4_ILLEGAL_INST" },
-        { 0x001ad8, "Interrupt5_ZERO_DIVIDE" },
-        { 0x001b10, "Interrupt6_CHK_INSTRUCTION" },
-        { 0x001b4c, "Interrupt7_TRAP_V" },
-        { 0x001B80, "Interrupt8_PRIVILEDGE_INST" },
-        { 0x001BBC, "Interrupt9_TRACE_FLAG_SET" },
-        { 0x001BF8, "Interrupt10_1010_EMULATE" },
-        { 0x001C32, "Interrupt11_1111_EMULATE" },
-        { 0x001C6C, "PrintCpuStatus" },
-        { 0x001D58, "PrintString" },
-        { 0x001E50, "PrintHex2" },
-        { 0x001E5A, "PrintHex1" },
-        { 0x001E64, "PrintHex4" },  // 4hex = 16bit
-        { 0x001E74, "printHexNibble" },
-        { 0x001E90, "HexTextTable" },
-        { 0x0024C2, "PrintLargeText" },
-        { 0x002572, "printLargeTextOneChr" },
-        { 0x0026AA, "ClearPfRam" },
-        { 0x00273A, "ClearTextRam" },
-        { 0x002914, "ClearRam" },
-        { 0x003742, "CheckCoinIncrement" },  // 解析してもらった結果：(-$5d7e,A5)がコインが投入されたか？(-$5d9c,A5)がコイン枚数？
-        { 0x005B1C, "VersionMain" },
-        { 0x005B1D, "VersionSub" },
-        { 0x005BDC, "TestMode" },
-        { 0x005D8C, "TestModeJumpTable" },
-        { 0x005DA4, "ExitTestMode" },
-        { 0x005E92, "MonitorTest" },
-        { 0x006188, "SwitchTest" },
-        { 0x006420, "Configuration" },
-        { 0x006F98, "FactorySetting" },
-        { 0x007170, "SoundTest" },
-
-        { 0x0B2192, "PaletteData" },
-        { 0x0B4812, "PaletteDataEnd" },
-
-        { 0x001D56, "Halt1" },
-        { 0x003B8C, "Halt2" },
-    };
-    std::unordered_map<offs_t, size_t> jumpTable = {
-        { 0x000000, 0x80 / 4 },
-        { 0x001746, 0x58 / 4 },
-        { 0x002B4C, 3 },
-        { 0x005D8C, 6 },
-        { 0x012AC4, 26-2 },
-        { 0x012F78, 21 }, // lea (disp, PC, index)
-        { 0x0130D4, 8 },
-        { 0x025D0E, 4 },
-        { 0x02BCE4, 4 },
-        { 0x02C004, 4 },
-        { 0x032748, 4 },
-    };
-    std::unordered_map<offs_t, size_t> strings = {  // サイズはダミー
-        { 0x001968, 0 },
-        { 0x001979, 0 },
-        { 0x00198a, 0 },
-        { 0x00199b, 0 },
-    };
-    std::unordered_map<offs_t, size_t> datas = {
-        { 0x0006A0, 0x80 },
-        { 0x000720, 0x80 },
-        { 0x0007A0, 0x80 },
-        { 0x001E90, 0x10 },  // 16進数文字列テーブル
-        { 0x003162, 0x20 },
-        { 0x005B1C, 1 },
-        { 0x005B1D, 1 },
-        { 0x0B2192, 0xB4812 - 0xB2192 },  // パレットデータ？
-    };
-
+    Config config = loadConfig(configFilename);
 
     Disassembler disasm(buffer);
-    disasm.setEqus(equs);
-    disasm.setLabels(labels);
-    for (const auto& [addr, count] : jumpTable) {
+    disasm.setEqus(config.equs);
+    disasm.setLabels(config.labels);
+    for (const auto& [addr, count] : config.jumpTable) {
         disasm.setJumpTable(addr, count);
     }
-    for (const auto& [addr, _size] : strings) {
+    for (const auto& addr : config.strings) {
         disasm.addStringStart(addr);
     }
-    for (const auto& [addr, size] : datas) {
+    for (const auto& [addr, size] : config.datas) {
         disasm.addData(addr, size);
     }
     disasm.disassemble();
