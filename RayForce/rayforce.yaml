@@ -2,6 +2,7 @@
 
 equs:
   0x0ffffb: DIP_CACHE_ENABLE
+  0x0ffffe: DIP_REGION
   0x400000: RAM_TOP
   0x408000: RAM_MIDDLE
   0x41FFFC: STACK_BOTTOM
@@ -40,6 +41,7 @@ labels:
   0x000AA4: jumpToMakeReset
   0x000AAC: Irq2_VBlankInterrupt
   0x000C44: FlipDisplayScreen
+  0x000D3A: InitialPaletteData
   0x000ED4: TransferDrawBuffer
   0x000EF0: copyTileScrollRegister
   0x000F54: FetchCoinInsert
@@ -78,7 +80,8 @@ labels:
   0x001BF8: Interrupt10_1010_EMULATE
   0x001C32: Interrupt11_1111_EMULATE
   0x001C6C: PrintCpuStatus
-  0x001D58: PrintString
+  0x001D58: PrintInlineString
+  0x001D72: PrintString
   0x001E50: PrintHex2
   0x001E5A: PrintHex1
   0x001E64: PrintHex4
@@ -100,11 +103,50 @@ labels:
   0x005D8C: TestModeJumpTable
   0x005DA4: ExitTestMode
   0x005E92: MonitorTest
+  0x0060A8: MonitorTestPaletteData
   0x006188: SwitchTest
   0x006420: Configuration
+  0x006DCC: GameStyleMenuItemOffsets
+  0x006DD0: GameStyleD2PStr
+  0x006DD7: GameStyleE1PStr
+  0x006DDE: MonitorMenuItemOffsets
+  0x006DE2: MonitorNormalStr
+  0x006de9: MonitorInvertStr
+  0x006DF0: ContinuePlayMenuItemOffsets
+  0x006DF4: ContinuePlayWithoutStr
+  0x006DFC: ContinuePlayWithStr
+  0x006E04: AttractSoundMenuItemOffsets
+  0x006E08: AttractSoundOffStr
+  0x006E0C: AttractSoundOnStr
+  0x006E10: RapidFireMenuItemOffsets
+  0x006E14: RapidFireOffStr
+  0x006E18: RapidFireOnStr
+  0x006E1C: DifficultyMenuItemOffsets
+  0x006E2C: DifficultyVeryEasyStr
+  0x006E36: DifficultyEasyStr
+  0x006E40: DifficultyNormalStr
+  0x006E4A: DifficultyHard1Str
+  0x006E54: DifficultyHard2Str
+  0x006E5E: DifficultyHard3Str
+  0x006E68: DifficultyHard4Str
+  0x006E72: DifficultyVeryHardStr
+  0x006E7C: PlayerExtendMenuItemOffsets
+  0x006E84: PlayerExtend100_200Str
+  0x006E8E: PlayerExtend100Str
+  0x006E98: PlayerExtend200Str
+  0x006EA2: PlayerExtendNoStr
+  0x006EAC: PrintMenuItemString
+  0x006EBE: ChooseMenuItemPalette
   0x006F98: FactorySetting
+  0x007138: CodeStr
+  0x007143: VolumeStr
+  0x00714E: BalanceStr
+  0x007159: ExitStr
   0x007170: SoundTest
   0x008926: WaitTask
+  0x008942: ShowNoticeScreen
+  0x0089A8: NoticeDataJapan
+  0x008AD6: NoticeDataUSA
   0x009BA0: ApplyDrawBufferResult
   0x0B2192: PaletteData
   0x0B4812: PaletteDataEnd
@@ -146,19 +188,64 @@ jumpTable:
   0x02BCE4: 4
   0x02C004: 4
   0x032748: 4
+  #
+  0x026AA8: 16  # ジャンプテーブルじゃなくて、データテーブルっぽい
 
 strings:
   - 0x001968
   - 0x001979
   - 0x00198a
   - 0x00199b
+  - 0x006DD0
+  - 0x006DD7
+  - 0x006DE2
+  - 0x006DE9
+  - 0x006DF4
+  - 0x006DFC
+  - 0x006E08
+  - 0x006E0C
+  - 0x006E14
+  - 0x006E18
+  - 0x006E2C
+  - 0x006E36
+  - 0x006E40
+  - 0x006E4A
+  - 0x006E54
+  - 0x006E5E
+  - 0x006E68
+  - 0x006E72
+  - 0x006E84
+  - 0x006E8E
+  - 0x006E98
+  - 0x006EA2
+  - 0x007138
+  - 0x007143
+  - 0x00714E
+  - 0x007159
+  # 未解析領域だけど、文字列
+  - 0x0089AF  # NOTICE
+  - 0x0089C6  # THIS COPYRIGHT VIDEO GAME
+  - 0x0089EA  # IS FOR USE IN JAPAN ONLY.
+  - 0x008A0E  # SALES,EXPORTS,OR OPERATION
+  - 0x008A33  # OUTSIDE THIS TERRITORY
 
 datas:
   0x0006A0: 0x80
   0x000720: 0x80
   0x0007A0: 0x80
+  0x000D3A: 0x3c
+  0x000D76: 0x14
+  0x000D8A: 0x1c
   0x001E90: 0x10
   0x003162: 0x20
   0x005B1C: 1
   0x005B1D: 1
+  0x0060A8: 0xe0
+  0x006DCC: 4
+  0x006DDE: 4
+  0x006DF0: 4
+  0x006E04: 4
+  0x006E10: 4
+  0x006E1C: 0x10
+  0x006E7C: 0x08
   0x0B2192: 0x2680 # 0xB4812 - 0xB2192

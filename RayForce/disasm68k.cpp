@@ -149,9 +149,9 @@ public:
     Disassembler(std::vector<uint8_t>& buffer_)
         : buffer(buffer_) {
 
-        std::regex reCallPrintString(R"(^jsr\s+\b(PrintString|PrintLargeText)\b)");
+        std::regex reCallPrintInlineString(R"(^jsr\s+\b(PrintInlineString|PrintLargeText)\b)");
         customHandling = [=](const std::string& inst, offs_t address) -> CustomHandlingResult {
-            if (std::regex_search(inst, reCallPrintString)) {
+            if (std::regex_search(inst, reCallPrintInlineString)) {
                 offs_t q = address;
                 while (q < buffer.size() && buffer[q++] != '\0')
                     ;
