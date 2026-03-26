@@ -103,7 +103,7 @@ Config loadConfig(const char* filename) {
                 // trim whitespace from name
                 name.erase(name.begin(), std::find_if(name.begin(), name.end(), [](unsigned char ch) { return !std::isspace(ch); }));
                 name.erase(std::find_if(name.rbegin(), name.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), name.end());
-                
+
                 if (section == "equs") config.equs[addr] = name;
                 else config.labels[addr] = name;
             }
@@ -295,7 +295,7 @@ private:
 
             std::stringstream ss;
             offs_t current_pc = pc;
-            off_t bytes = dasm.disassemble(ss, pc, opcodes, params) & util::disasm_interface::LENGTHMASK;
+            offs_t bytes = dasm.disassemble(ss, pc, opcodes, params) & util::disasm_interface::LENGTHMASK;
             auto s = ss.str();
             pc += bytes;
 
@@ -396,7 +396,7 @@ private:
                 else
                     snprintf(buf, sizeof(buf), "dc.l   $%08x", p);
                 fprintf(ofp, "    %-40s; %06X:", buf, pc);
-                for (off_t b = 0; b < 4; ++b) {
+                for (offs_t b = 0; b < 4; ++b) {
                     if ((b & 1) == 0)
                         fprintf(ofp, " ");
                     fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));
@@ -413,7 +413,7 @@ private:
                 snprintf(buf, sizeof(buf), ".string \"%s\"", &buffer[block.start]);
 
                 // std::stringbuf bin;
-                // for (off_t i = 0; ; ) {
+                // for (offs_t i = 0; ; ) {
                 // 	uint8_t c = buffer[block.start + i++];
                 // 	char hex[8];
                 // 	size_t len = snprintf(hex, sizeof(hex), " $%02x", c);
@@ -437,7 +437,7 @@ private:
                 offs_t size = block.end - block.start;
                 offs_t lineStart = block.start;
                 constexpr offs_t N = 16;
-                for (off_t i = 0; i + 1 < size; i += 2) {
+                for (offs_t i = 0; i + 1 < size; i += 2) {
                     if (i % N == 0) {
                         if (i > 0) {
                             fprintf(ofp, "    %s    ; %06X:\n", bin.str().c_str(), lineStart);
@@ -473,7 +473,7 @@ private:
             }
 
             std::stringstream ss;
-            off_t bytes = dasm.disassemble(ss, pc, opcodes, params) & util::disasm_interface::LENGTHMASK;
+            offs_t bytes = dasm.disassemble(ss, pc, opcodes, params) & util::disasm_interface::LENGTHMASK;
             auto s = ss.str();
             std::smatch m;
             s = std::regex_replace(s, reA7, sSP);
@@ -481,7 +481,7 @@ private:
             replaceLabel(s, pc);
 
             fprintf(ofp, "    %-40s; %06X:", s.c_str(), pc);
-            for (off_t b = 0; b < bytes; ++b) {
+            for (offs_t b = 0; b < bytes; ++b) {
                 if ((b & 1) == 0)
                     fprintf(ofp, " ");
                 fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));

@@ -1,11 +1,14 @@
 # RayForce Disassembly Configuration
 
 equs:
+  0x0ffffb: DIP_CACHE_ENABLE
   0x400000: RAM_TOP
   0x408000: RAM_MIDDLE
   0x41FFFC: STACK_BOTTOM
   0x440000: PALET_RAM
   0x4a0000: CONTROL_RAM
+  0x4a0001: CONTROL_RAM_coinA
+  0x4a0002: CONTROL_RAM_coinB
   0x4c0000: TIMER_RAM
   0x600000: SPRITE_RAM
   0x61c000: TEXT_RAM
@@ -14,9 +17,16 @@ equs:
   0x630000: PIVOT_RAM
   0x660000: CONTROL00_RAM
   0x660010: CONTROL01_RAM
+  0x62443e: DrawBufferPageA
+  0x6245c0: DrawBufferPageB
+  #
+  0x410000: TaskBufferTop
+  0x413000: TaskBufferBottom
 
 labels:
   0x000400: OnBoot
+  0x000624: skipInstructionCache
+  0x00063C: BusyLoop
   0x000656: SetupPalette
   0x000672: Rgb555To0888
   0x0006A0: paletRedTable
@@ -29,6 +39,19 @@ labels:
   0x000A9C: Irq3
   0x000AA4: jumpToMakeReset
   0x000AAC: Irq2_VBlankInterrupt
+  0x000C44: FlipDisplayScreen
+  0x000ED4: TransferDrawBuffer
+  0x000EF0: copyTileScrollRegister
+  0x000F54: FetchCoinInsert
+  0x0014A6: TaskScheduler
+  0x0014B6: taskSchedulerLoop
+  0x0014F2: YieldTask0
+  0x001512: YieldTask
+  0x00152C: ClearZombieTask
+  0x00162E: ClearAndSpawnTask
+  0x001638: SpawnTask
+  0x00165E: doSpawnTask
+  0x001746: TaskStartAddressTable
   0x0017FE: RunCheckRam
   0x001832: runCheckRamFailed
   0x001836: RunCheckPaletRam
@@ -43,6 +66,7 @@ labels:
   0x001979: ScreenRamErrorStr
   0x00198A: ColorRamErrorStr
   0x00199B: RomErrorStr
+  0x001A0A: TcbWarning
   0x001a2e: Interrupt2_BUS_ERROR
   0x001a64: Interrupt3_ADDRESS_ERROR
   0x001a9e: Interrupt4_ILLEGAL_INST
@@ -59,13 +83,17 @@ labels:
   0x001E5A: PrintHex1
   0x001E64: PrintHex4
   0x001E74: printHexNibble
+  0x001ED0: PrintBcd6
   0x001E90: HexTextTable
   0x0024C2: PrintLargeText
   0x002572: printLargeTextOneChr
   0x0026AA: ClearPfRam
   0x00273A: ClearTextRam
   0x002914: ClearRam
-  0x003742: CheckCoinIncrement
+  0x003662: UpdateCoinA
+  0x00369A: UpdateCoinB
+  0x003742: CheckCreditIncrement
+  0x003760: skipCreditIncrement
   0x005B1C: VersionMain
   0x005B1D: VersionSub
   0x005BDC: TestMode
@@ -76,10 +104,35 @@ labels:
   0x006420: Configuration
   0x006F98: FactorySetting
   0x007170: SoundTest
+  0x008926: WaitTask
+  0x009BA0: ApplyDrawBufferResult
   0x0B2192: PaletteData
   0x0B4812: PaletteDataEnd
   0x001D56: Halt1
   0x003B8C: Halt2
+  #
+  0x0044D8: MainTaskStart
+  0x00179E: Task01Start
+  0x005B1E: Task02Start
+  0x0083EA: Task03Start
+  0x028D2E: Task04Start
+  0x00775E: Task05Start
+  0x025BDE: Task06Start
+  0x03967A: Task07Start
+  0x030122: Task08Start
+  0x012A78: Task09Start
+  0x025D8A: Task10Start
+  0x03A67C: Task11Start
+  0x03A72C: Task12Start
+  0x0A3A42: Task13Start
+  0x0A44F2: Task14Start
+  0x0A4EAC: Task15Start
+  0x009000: Task16Start
+  0x03A6D6: Task17Start
+  0x0A77FA: Task18Start
+  0x0126AA: Task19Start
+  0x0A5ABC: Task20Start
+  0x0AB2CA: Task21Start
 
 jumpTable:
   0x000000: 32 # 0x80 / 4
