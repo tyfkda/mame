@@ -187,7 +187,10 @@ public:
 
     void addMemoryBlock(BlockKind kind, offs_t addr, offs_t size) {
         MemoryBlock block = { kind, addr, addr + size };
-        blocks.push_back(block);
+        auto it = std::lower_bound(blocks.begin(), blocks.end(), block, [](const auto& a, const auto& b) {
+            return a.start < b.start;
+        });
+        blocks.insert(it, block);
     }
 
     void setJumpTable(offs_t addr, size_t count) {
@@ -242,9 +245,7 @@ public:
             analyzeBlock(dasm, opcodes, params, pc);
         }
 
-        std::sort(blocks.begin(), blocks.end(), [](const auto& a, const auto& b) {
-            return a.start < b.start;
-        });
+        // blocks is already maintained in sorted order by start address
 
         FILE *ofp = stdout;
         for (const auto& [addr, name] : equs) {
@@ -388,8 +389,12 @@ private:
     }
 
     bool isContained(offs_t address) {
-        for (const auto& block : blocks) {
-            if (address >= block.start && address < block.end)
+        auto it = std::upper_bound(blocks.begin(), blocks.end(), address, [](offs_t val, const MemoryBlock& b) {
+            return val < b.start;
+        });
+
+        if (it != blocks.begin()) {
+            if (address < std::prev(it)->end)
                 return true;
         }
         return false;
