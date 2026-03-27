@@ -277,12 +277,15 @@ private:
         std::regex reJsrAbs(R"(jsr\s+\$([0-9a-fA-F]+)(\.[wl])?)");
         std::regex reJsrRel(R"(jsr\s+\(\$([0-9a-fA-F]+),\s*PC\))");
         std::regex reBsr(R"(bsr\s+\$([0-9a-fA-F]+))");
-        std::regex reLea(R"(lea\s+\(\$([0-9a-fA-F]+),\s*PC\),\s*([aA][0-7]))");
+        std::regex reLeaAbs(R"(lea\s+\$([0-9a-fA-F]+)\.l,\s*([aA][0-7]))");
+        std::regex reLeaRel(R"(lea\s+\(\$([0-9a-fA-F]+),\s*PC\),\s*([aA][0-7]))");
+        std::regex reMovea(R"(movea\.l\s+#\$([0-9a-fA-F]+)\,\s*([aA][0-7]))");
 
         // 68020 modes
-        std::regex reJmpInd(R"(jmp\s+\(\[?\$([0-9a-fA-F]+),PC.*\]?\))");
-        std::regex reJsrInd(R"(jsr\s+\(\[?\$([0-9a-fA-F]+),PC.*\]?\))");
-        std::regex reLeaInd(R"(lea\s+\(\$?([0-9a-fA-F]+),PC.*,\s*([aA][0-7]))");
+        std::regex reJmpInd(R"(jmp\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*\]?\))");
+        std::regex reJsrInd(R"(jsr\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*\]?\))");
+        std::regex reLeaInd(R"(lea\s+\((\-?)\$?([0-9a-fA-F]+),PC.*,\s*([aA][0-7]))");
+        std::regex reMoveInd(R"(move\.[lwb]\s+\((\-?)\$([0-9a-fA-F]+),PC.*)");
 
         std::string sRts = "rts", sRte = "rte";
         std::regex reIllegal(R"(\b; (ILLEGAL|opcode 1010)\b)");
@@ -301,10 +304,12 @@ private:
 
             std::smatch m;
             int k;
-            bool isOffset = false;
+            bool isOffset = false, isMove = false;
             if (std::regex_match(s, m, reBra) || std::regex_match(s, m, reJmpAbs)) {
                 offs_t target = std::stoul(m[1].str(), nullptr, 16);
-                candidates.push_back(target);
+                if (target > 0 && target < buffer.size()) {
+	                candidates.push_back(target);
+				}
                 break;
             } else if (std::regex_match(s, m, reJmpRel)) {
                 break;
@@ -317,20 +322,27 @@ private:
                        (k=1, std::regex_match(s, m, reJsrAbs)) ||
                        (k=1, std::regex_match(s, m, reJsrRel)) ||
                        (k=1, std::regex_match(s, m, reBsr)) ||
-                       (k=1, std::regex_match(s, m, reLea)) ||
-                       (k=1, isOffset=true, std::regex_match(s, m, reJsrInd)) ||
-                       (k=1, isOffset=true, std::regex_match(s, m, reLeaInd))) {
+                       (k=1, std::regex_match(s, m, reLeaAbs)) ||
+                       (k=1, std::regex_match(s, m, reLeaRel)) ||
+                       (k=1, std::regex_match(s, m, reMovea) && (isMove=true)) ||
+                       (k=2, isOffset=true, std::regex_match(s, m, reJsrInd)) ||
+                       (k=2, isOffset=true, std::regex_match(s, m, reLeaInd)) ||
+                       (k=2, isOffset=true, std::regex_match(s, m, reMoveInd) && (isMove=true))) {
                 offs_t target = std::stoul(m[k].str(), nullptr, 16);
-                if (isOffset)
+                if (isOffset) {
+					if (m[k-1] == "-")
+						target = -target;
                     target += current_pc + 2;
+				}
                 // If it's PC relative, it's not absolute address.
                 // But Musashi might output absolute address if it's simple PC relative.
                 // For indirect, it outputs the displacement.
-                if ((target & 1) != 0) {
+                if (!isMove && (target & 1) != 0) {
                     unknown = true;
                     break;
                 }
-                if (target < buffer.size()) {
+                if (target > 0 && target < buffer.size()) {
+					// TODO: `move` の場合にはデータ確定にしてしまう
                     candidates.push_back(target);
                 }
             } else if (std::regex_search(s, m, reIllegal)) {
@@ -444,19 +456,19 @@ private:
                         }
                         lineStart = block.start + i;
                         bin.str("");
-                        bin.sputn("dc.w ", 5);
+                        bin.sputn("dc.w    ", 8);
                     } else {
-                        bin.sputc(',');
+                        bin.sputn(", ", 2);
                     }
                     uint16_t s = (buffer[block.start + i] << 8) + (buffer[block.start + i + 1]);
                     char hex[16];
-                    size_t len = snprintf(hex, sizeof(hex), " $%04x", s);
+                    size_t len = snprintf(hex, sizeof(hex), "$%04x", s);
                     bin.sputn(hex, len);
                 }
                 if (size >= 2)
                     fprintf(ofp, "    %s    ; %06X:\n", bin.str().c_str(), lineStart);
                 if ((size & 1) != 0) {
-                    fprintf(ofp, "    dc.b    $%02x\n", buffer[block.start + size - 1]);
+                    fprintf(ofp, "    dc.b    $%02x    ; %06X:\n", buffer[block.start + size - 1], block.start + size - 1);
                 }
                 fprintf(ofp, "\n");
             }
@@ -522,7 +534,7 @@ private:
                     pcResult += std::string("(") + m[1].str() + itL->second + ",PC,";
                 } else {
                     char buf[32];
-                    snprintf(buf, sizeof(buf), "(%s%s$%06X,PC,", m[1].str().c_str(), m[2].str().c_str(), address);
+                    snprintf(buf, sizeof(buf), "(%s$%06X,PC,", m[1].str().c_str(), address);
                     pcResult += buf;
                 }
                 searchStartPc = m[0].second;
