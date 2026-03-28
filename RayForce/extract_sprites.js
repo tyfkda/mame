@@ -7,7 +7,7 @@ const kInputRom = './rayforce_sprite_rom.bin'
 const kOutputPng = './rayforce_sprites.png'
 const kSpriteWidth = 16
 const kSpriteHeight = 16
-const kSpritesPerRow = 32
+const kSpritesPerRow = 128
 const kPixelsPerRow = kSpriteWidth * kSpritesPerRow // 512
 
 async function main() {
@@ -40,7 +40,7 @@ async function main() {
                         png.data[idx] = gray     // R
                         png.data[idx + 1] = gray // G
                         png.data[idx + 2] = gray // B
-                        png.data[idx + 3] = 255  // A
+                        png.data[idx + 3] = val === 0 ? 0 : 255  // A
                     }
 
                     drawPixel(x, y, p1)

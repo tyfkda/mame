@@ -7,7 +7,7 @@ const kInputRom = './rayforce_tilemap_rom.bin'
 const kOutputPng = './rayforce_tiles.png'
 const kTileWidth = 16
 const kTileHeight = 16
-const kTilesPerRow = 32
+const kTilesPerRow = 128
 const kPixelsPerRow = kTileWidth * kTilesPerRow // 512
 
 async function main() {
@@ -40,7 +40,7 @@ async function main() {
                         png.data[idx] = gray     // R
                         png.data[idx + 1] = gray // G
                         png.data[idx + 2] = gray // B
-                        png.data[idx + 3] = 255  // A
+                        png.data[idx + 3] = val === 0 ? 0 : 255  // A
                     }
 
                     drawPixel(x, y, p1)
