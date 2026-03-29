@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>RayForce Pattern Viewer</title>
+    <style>
+        body {
+            background-color: #222;
+            color: #ccc;
+            font-family: sans-serif;
+            margin: 20px;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        .container {
+            display: flex;
+            gap: 20px;
+            flex: 1;
+            overflow: hidden;
+        }
+        .sidebar {
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .main-view {
+            flex: 1;
+            overflow: auto;
+            background-color: #000;
+            border: 1px solid #444;
+            position: relative;
+        }
+        canvas {
+            image-rendering: pixelated;
+        }
+        #palette-canvas {
+            cursor: pointer;
+            border: 1px solid #444;
+            display: block;
+        }
+        .palette-view-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+        #palette-highlight {
+            position: absolute;
+            border: 2px solid #ff0000;
+            pointer-events: none;
+            box-sizing: border-box;
+            display: none;
+            z-index: 10;
+        }
+        .control-group {
+            background: #333;
+            padding: 10px;
+            border-radius: 4px;
+        }
+        h3 { margin-top: 0; font-size: 1.1em; color: #fff; }
+        select {
+            width: 100%;
+            padding: 5px;
+            background: #444;
+            color: #fff;
+            border: 1px solid #666;
+        }
+        .info {
+            font-size: 0.9em;
+            color: #888;
+            margin-top: 5px;
+        }
+        .palette-info {
+            margin-top: 10px;
+            padding: 5px;
+            background: #111;
+            border: 1px solid #444;
+            min-height: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<h1>RayForce Pattern Viewer</h1>
+
+<div class="container">
+    <div class="sidebar">
+        <div class="control-group">
+            <h3>Pattern Select</h3>
+            <select id="pattern-select">
+                <option value="rayforce_sprites.png">Sprites (16x16)</option>
+                <option value="rayforce_tiles.png">Tiles (16x16)</option>
+                <option value="rayforce_textchr.png">Text (8x8)</option>
+                <option value="rayforce_textchr_large.png">Text Large (16x16)</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <h3>Palette Select</h3>
+            <div id="palette-container" style="max-height: 400px; overflow-y: auto;">
+                <div class="palette-view-wrapper">
+                    <canvas id="palette-canvas"></canvas>
+                    <div id="palette-highlight"></div>
+                </div>
+            </div>
+            <div class="info">Click a row to select palette</div>
+            <div id="selected-palette-label" class="palette-info">Selected: Palette #0</div>
+        </div>
+
+        <div class="control-group">
+            <h3>Display Settings</h3>
+            <label><input type="checkbox" id="show-grid" checked> Show Grid</label>
+            <br>
+            <label>Zoom: <input type="range" id="zoom-range" min="1" max="8" value="2"> <span id="zoom-val">2x</span></label>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <canvas id="main-canvas"></canvas>
+    </div>
+</div>
+
+<script>
+    const patternSelect = document.getElementById('pattern-select');
+    const paletteCanvas = document.getElementById('palette-canvas');
+    const paletteHighlight = document.getElementById('palette-highlight');
+    const mainCanvas = document.getElementById('main-canvas');
+    const zoomRange = document.getElementById('zoom-range');
+    const zoomVal = document.getElementById('zoom-val');
+    const showGrid = document.getElementById('show-grid');
+    const selectedLabel = document.getElementById('selected-palette-label');
+
+    let currentPatternImg = null;
+    let paletteImg = null;
+    let selectedPaletteIdx = 0;
+    let palettes = []; // Array of arrays (16 colors each)
+
+    // Palette settings (matching extract_palette.js)
+    const K_COLORS_PER_PALETTE = 16;
+    const K_CELL_SIZE = 8;
+    const K_SQUARE_SIZE = 7;
+    const K_PALETTE_ZOOM = 2; // パレット表示を2倍に
+
+    async function init() {
+        // Load Palette Image
+        paletteImg = await loadImage('rayforce_palette.png');
+        extractPalettes();
+        drawPalette();
+        updatePaletteHighlight();
+
+        // Initial Pattern Load
+        loadPattern();
+
+        // Event Listeners
+        patternSelect.addEventListener('change', loadPattern);
+        zoomRange.addEventListener('input', (e) => {
+            zoomVal.textContent = e.target.value + 'x';
+            render();
+        });
+        showGrid.addEventListener('change', render);
+
+        paletteCanvas.addEventListener('click', (e) => {
+            const rect = paletteCanvas.getBoundingClientRect();
+            const y = e.clientY - rect.top;
+            selectedPaletteIdx = Math.floor(y / (K_CELL_SIZE * K_PALETTE_ZOOM));
+            selectedLabel.textContent = `Selected: Palette #${selectedPaletteIdx}`;
+            updatePaletteHighlight();
+            render();
+        });
+    }
+
+    function loadImage(src) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = src;
+        });
+    }
+
+    function extractPalettes() {
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = paletteImg.width;
+        tempCanvas.height = paletteImg.height;
+        const ctx = tempCanvas.getContext('2d');
+        ctx.drawImage(paletteImg, 0, 0);
+        const imgData = ctx.getImageData(0, 0, tempCanvas.width, tempCanvas.height).data;
+
+        const rows = Math.floor(paletteImg.height / K_CELL_SIZE);
+        palettes = [];
+
+        for (let r = 0; r < rows; r++) {
+            const rowPalette = [];
+            for (let c = 0; c < K_COLORS_PER_PALETTE; c++) {
+                // Pick color from the center of the 7x7 square
+                const px = c * K_CELL_SIZE + 3;
+                const py = r * K_CELL_SIZE + 3;
+                const idx = (py * paletteImg.width + px) * 4;
+                rowPalette.push({
+                    r: imgData[idx],
+                    g: imgData[idx + 1],
+                    b: imgData[idx + 2],
+                    a: imgData[idx + 3]
+                });
+            }
+            palettes.push(rowPalette);
+        }
+    }
+
+    function drawPalette() {
+        paletteCanvas.width = paletteImg.width * K_PALETTE_ZOOM;
+        paletteCanvas.height = paletteImg.height * K_PALETTE_ZOOM;
+        const ctx = paletteCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(paletteImg, 0, 0, paletteCanvas.width, paletteCanvas.height);
+    }
+
+    function updatePaletteHighlight() {
+        paletteHighlight.style.display = 'block';
+        paletteHighlight.style.width = (paletteImg.width * K_PALETTE_ZOOM) + 'px';
+        paletteHighlight.style.height = (K_CELL_SIZE * K_PALETTE_ZOOM) + 'px';
+        paletteHighlight.style.top = (selectedPaletteIdx * K_CELL_SIZE * K_PALETTE_ZOOM) + 'px';
+        paletteHighlight.style.left = '0px';
+    }
+
+    async function loadPattern() {
+        currentPatternImg = await loadImage(patternSelect.value);
+        render();
+    }
+
+    function render() {
+        if (!currentPatternImg || palettes.length === 0) return;
+
+        const zoom = parseInt(zoomRange.value);
+        const width = currentPatternImg.width;
+        const height = currentPatternImg.height;
+
+        mainCanvas.width = width * zoom;
+        mainCanvas.height = height * zoom;
+
+        const ctx = mainCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+
+        // Process image pixels
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = width;
+        offCanvas.height = height;
+        const offCtx = offCanvas.getContext('2d');
+        offCtx.drawImage(currentPatternImg, 0, 0);
+        const imgData = offCtx.getImageData(0, 0, width, height);
+        const data = imgData.data;
+
+        const pal = palettes[selectedPaletteIdx];
+
+        for (let i = 0; i < data.length; i += 4) {
+            const gray = data[i];
+            const colorIdx = Math.round(gray / 17) % 16;
+            
+            const color = pal[colorIdx];
+            data[i] = color.r;
+            data[i + 1] = color.g;
+            data[i + 2] = color.b;
+            data[i + 3] = (colorIdx === 0) ? 0 : 255;
+        }
+
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = width;
+        tempCanvas.height = height;
+        tempCanvas.getContext('2d').putImageData(imgData, 0, 0);
+
+        ctx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+        ctx.drawImage(tempCanvas, 0, 0, width * zoom, height * zoom);
+
+        if (showGrid.checked) {
+            const tileSize = (patternSelect.value.includes('text') && !patternSelect.value.includes('large')) ? 8 : 16;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 0; x <= width; x += tileSize) {
+                ctx.moveTo(x * zoom, 0);
+                ctx.lineTo(x * zoom, height * zoom);
+            }
+            for (let y = 0; y <= height; y += tileSize) {
+                ctx.moveTo(0, y * zoom);
+                ctx.lineTo(width * zoom, y * zoom);
+            }
+            ctx.stroke();
+        }
+    }
+
+    init();
+</script>
+
+</body>
+</html>
