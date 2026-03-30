@@ -107,6 +107,7 @@ OVERRIDE_CXX = g++
 # QT_HOME = /usr/lib64/qt48/
 
 # SOURCES = src/mame/atari/asteroid.cpp,src/mame/cinematronics/cchasm.cpp
+SOURCES = src/mame/taito/taito_f3.cpp
 
 # SOURCEFILTER = mydrivers.flt
 
