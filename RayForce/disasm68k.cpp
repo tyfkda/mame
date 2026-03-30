@@ -67,7 +67,7 @@ struct Config {
     std::unordered_map<offs_t, std::string> labels;
     std::unordered_map<offs_t, size_t> jumpTable;
     std::unordered_map<offs_t, size_t> jumpOffsetTable;
-    std::vector<offs_t> strings;
+    std::unordered_map<offs_t, std::string> strings;
     std::unordered_map<offs_t, size_t> datas;
     std::map<int32_t, std::string> globals;
     std::unordered_map<offs_t, std::string> routines;
@@ -100,7 +100,7 @@ Config loadConfig(const char* filename) {
             continue;
         }
 
-        if (section == "equs" || section == "labels" || section == "globals" || section == "routines") {
+        if (section == "equs" || section == "labels" || section == "globals" || section == "routines" || section == "strings") {
             if (std::regex_search(line, m, reMapEntry)) {
                 int32_t val32 = (int32_t)std::stoll(m[1].str(), nullptr, 0);
                 std::string name = m[2].str();
@@ -112,6 +112,7 @@ Config loadConfig(const char* filename) {
                 else if (section == "labels") config.labels[val32] = name;
                 else if (section == "globals") config.globals[val32] = name;
                 else if (section == "routines") config.routines[val32] = name;
+                else if (section == "strings") config.strings[val32] = name;
             }
         } else if (section == "jumpTable" || section == "jumpOffsetTable" || section == "datas") {
             if (std::regex_search(line, m, reMapEntry)) {
@@ -120,11 +121,6 @@ Config loadConfig(const char* filename) {
                 if (section == "jumpTable") config.jumpTable[addr] = val;
                 else if (section == "jumpOffsetTable") config.jumpOffsetTable[addr] = val;
                 else config.datas[addr] = val;
-            }
-        } else if (section == "strings") {
-            if (std::regex_search(line, m, reListEntry)) {
-                offs_t addr = std::stoul(m[1].str(), nullptr, 16);
-                config.strings.push_back(addr);
             }
         }
     }
@@ -237,9 +233,15 @@ public:
         }
     }
 
-    void addStringStart(offs_t addr) {
+    void addStringStart(offs_t addr, const std::string& name = "") {
         if (addr >= buffer.size())
             return;
+
+        if (!name.empty()) {
+            labels[addr] = name;
+        } else if (labels.find(addr) == labels.end()) {
+            labels[addr] = getAddressLabel(addr);
+        }
 
         offs_t q = addr;
         while (q < buffer.size() && buffer[q] != '\0') {
@@ -680,8 +682,8 @@ int main(int argc, char *argv[]) {
     for (const auto& [addr, bytes] : config.jumpOffsetTable) {
         disasm.setJumpOffsetTable(addr, bytes);
     }
-    for (const auto& addr : config.strings) {
-        disasm.addStringStart(addr);
+    for (const auto& [addr, name] : config.strings) {
+        disasm.addStringStart(addr, name);
     }
     for (const auto& [addr, size] : config.datas) {
         disasm.addData(addr, size);

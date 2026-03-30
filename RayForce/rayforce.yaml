@@ -71,10 +71,6 @@ labels:
   0x0018DA: ColorRamError
   0x0018EC: RomError
   0x001902: FatalErrorAndHalt
-  0x001968: WorkRamErrorStr
-  0x001979: ScreenRamErrorStr
-  0x00198A: ColorRamErrorStr
-  0x00199B: RomErrorStr
   0x0019AC: FatalErrorPalette
   0x001A0A: TcbWarning
   0x001a2e: Interrupt2_BUS_ERROR
@@ -127,51 +123,16 @@ labels:
   0x006188: SwitchTest
   0x006420: Configuration
   0x006DCC: GameStyleMenuItemOffsets
-  0x006DD0: GameStyleD2PStr
-  0x006DD7: GameStyleE1PStr
   0x006DDE: MonitorMenuItemOffsets
-  0x006DE2: MonitorNormalStr
-  0x006de9: MonitorInvertStr
   0x006DF0: ContinuePlayMenuItemOffsets
-  0x006DF4: ContinuePlayWithoutStr
-  0x006DFC: ContinuePlayWithStr
   0x006E04: AttractSoundMenuItemOffsets
-  0x006E08: AttractSoundOffStr
-  0x006E0C: AttractSoundOnStr
   0x006E10: RapidFireMenuItemOffsets
-  0x006E14: RapidFireOffStr
-  0x006E18: RapidFireOnStr
   0x006E1C: DifficultyMenuItemOffsets
-  0x006E2C: DifficultyVeryEasyStr
-  0x006E36: DifficultyEasyStr
-  0x006E40: DifficultyNormalStr
-  0x006E4A: DifficultyHard1Str
-  0x006E54: DifficultyHard2Str
-  0x006E5E: DifficultyHard3Str
-  0x006E68: DifficultyHard4Str
-  0x006E72: DifficultyVeryHardStr
   0x006E7C: PlayerExtendMenuItemOffsets
-  0x006E84: PlayerExtend100_200Str
-  0x006E8E: PlayerExtend100Str
-  0x006E98: PlayerExtend200Str
-  0x006EA2: PlayerExtendNoStr
   0x006EAC: PrintMenuItemString
   0x006EBE: ChooseMenuItemPalette
   0x006F98: FactorySetting
-  0x007138: CodeStr
-  0x007143: VolumeStr
-  0x00714E: BalanceStr
-  0x007159: ExitStr
   0x007170: SoundTest
-  0x007F9E: _5NormalGameStr
-  0x007FAC: DebugGameStr
-  0x007FB7: MakeChrTestStr
-  0x007FC5: ChrTestStr
-  0x007FD7: ScreenTestStr
-  0x007FE3: FfvTestStr
-  0x007FEC: MakeTableStr
-  0x007FF7: FscTestStr
-  0x008000: EnemyTestStr
   0x008926: WaitTask
   0x008942: ShowNoticeScreen
   0x0089A8: NoticeDataJapan
@@ -187,7 +148,6 @@ labels:
   0x0B4812: PaletteDataEnd
   0x001D56: Halt1
   0x003B8C: Halt2
-  0x0268B6: _Laser_Str
   #
   0x0044D8: MainTaskStart
   0x00179E: Task01DummyStart
@@ -388,58 +348,58 @@ jumpOffsetTable:
   0x063476: 0x08
 
 strings:
-  - 0x001968
-  - 0x001979
-  - 0x00198a
-  - 0x00199b
-  - 0x006DD0
-  - 0x006DD7
-  - 0x006DE2
-  - 0x006DE9
-  - 0x006DF4
-  - 0x006DFC
-  - 0x006E08
-  - 0x006E0C
-  - 0x006E14
-  - 0x006E18
-  - 0x006E2C
-  - 0x006E36
-  - 0x006E40
-  - 0x006E4A
-  - 0x006E54
-  - 0x006E5E
-  - 0x006E68
-  - 0x006E72
-  - 0x006E84
-  - 0x006E8E
-  - 0x006E98
-  - 0x006EA2
-  - 0x007138
-  - 0x007143
-  - 0x00714E
-  - 0x007159
-  - 0x007B4C
-  - 0x007B59
-  - 0x007B66
-  - 0x007B73
-  - 0x007B80
-  - 0x007B8D
-  - 0x0268B6  # <LASER>
+  0x001968: WorkRamErrorStr
+  0x001979: ScreenRamErrorStr
+  0x00198a: ColorRamErrorStr
+  0x00199b: RomErrorStr
+  0x006DD0: GameStyleD2PStr
+  0x006DD7: GameStyleE1PStr
+  0x006DE2: MonitorNormalStr
+  0x006DE9: MonitorInvertStr
+  0x006DF4: ContinuePlayWithoutStr
+  0x006DFC: ContinuePlayWithStr
+  0x006E08: AttractSoundOffStr
+  0x006E0C: AttractSoundOnStr
+  0x006E14: RapidFireOffStr
+  0x006E18: RapidFireOnStr
+  0x006E2C: DifficultyVeryEasyStr
+  0x006E36: DifficultyEasyStr
+  0x006E40: DifficultyNormalStr
+  0x006E4A: DifficultyHard1Str
+  0x006E54: DifficultyHard2Str
+  0x006E5E: DifficultyHard3Str
+  0x006E68: DifficultyHard4Str
+  0x006E72: DifficultyVeryHardStr
+  0x006E84: PlayerExtend100_200Str
+  0x006E8E: PlayerExtend100Str
+  0x006E98: PlayerExtend200Str
+  0x006EA2: PlayerExtendNoStr
+  0x007138: CodeStr
+  0x007143: VolumeStr
+  0x00714E: BalanceStr
+  0x007159: ExitStr
+  0x007B4C:
+  0x007B59:
+  0x007B66:
+  0x007B73:
+  0x007B80:
+  0x007B8D:
+  0x0268B6: _Laser_Str
   # 未解析領域だけど、文字列
-  - 0x0089AF  # NOTICE
-  - 0x0089C6  # THIS COPYRIGHT VIDEO GAME
-  - 0x0089EA  # IS FOR USE IN JAPAN ONLY.
-  - 0x008A0E  # SALES,EXPORTS,OR OPERATION
-  - 0x008A33  # OUTSIDE THIS TERRITORY
-  - 0x007F9E  # 5 NORMAL GAME
-  - 0x007FAC  # DEBUG GAME
-  - 0x007FB7  # MASK CHR TEST
-  - 0x007FC5  # CHR TEST
-  - 0x007FD7  # SCREEN TEST
-  - 0x007FE3  # FFV TEST
-  - 0x007FEC  # MAKE TABLE
-  - 0x007FF7  # FSC TEST
-  - 0x008000  # ENEMY TEST
+  0x0089AF: NoticeStr
+  0x0089C6: CopyrightStr
+  0x0089EA: JapanOnlyStr
+  0x008A0E: SalesStr
+  0x008A33: TerritoryStr
+  0x007F9E: _5NormalGameStr
+  0x007FAC: DebugGameStr
+  0x007FB7: MakeChrTestStr
+  0x007FC5: ChrTestStr
+  0x007FD7: ScreenTestStr
+  0x007FE3: FfvTestStr
+  0x007FEC: MakeTableStr
+  0x007FF7: FscTestStr
+  0x008000: EnemyTestStr
 
 datas:
   0x0006A0: 0x80
