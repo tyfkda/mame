@@ -67,6 +67,7 @@ struct Config {
     std::unordered_map<offs_t, size_t> jumpTable;
     std::vector<offs_t> strings;
     std::unordered_map<offs_t, size_t> datas;
+    std::map<int32_t, std::string> globals;
 };
 
 Config loadConfig(const char* filename) {
@@ -80,7 +81,7 @@ Config loadConfig(const char* filename) {
     std::string line;
     std::string section;
     std::regex reSection(R"(^(\w+):)");
-    std::regex reMapEntry(R"(^\s+(0x[0-9a-fA-F]+):\s*(.*))");
+    std::regex reMapEntry(R"(^\s*(\-?0x[0-9a-fA-F]+|\-?[0-9]+):\s*(.*))");
     std::regex reListEntry(R"(^\s+-\s+(0x[0-9a-fA-F]+))");
 
     while (std::getline(ifs, line)) {
@@ -96,21 +97,22 @@ Config loadConfig(const char* filename) {
             continue;
         }
 
-        if (section == "equs" || section == "labels") {
+        if (section == "equs" || section == "labels" || section == "globals") {
             if (std::regex_search(line, m, reMapEntry)) {
-                offs_t addr = std::stoul(m[1].str(), nullptr, 16);
+                int32_t val32 = (int32_t)std::stoll(m[1].str(), nullptr, 0);
                 std::string name = m[2].str();
                 // trim whitespace from name
                 name.erase(name.begin(), std::find_if(name.begin(), name.end(), [](unsigned char ch) { return !std::isspace(ch); }));
                 name.erase(std::find_if(name.rbegin(), name.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), name.end());
 
-                if (section == "equs") config.equs[addr] = name;
-                else config.labels[addr] = name;
+                if (section == "equs") config.equs[(offs_t)val32] = name;
+                else if (section == "labels") config.labels[(offs_t)val32] = name;
+                else config.globals[val32] = name;
             }
         } else if (section == "jumpTable" || section == "datas") {
             if (std::regex_search(line, m, reMapEntry)) {
-                offs_t addr = std::stoul(m[1].str(), nullptr, 16);
-                size_t val = std::stoul(m[2].str(), nullptr, 0);
+                offs_t addr = (offs_t)std::stoll(m[1].str(), nullptr, 0);
+                size_t val = (size_t)std::stoll(m[2].str(), nullptr, 0);
                 if (section == "jumpTable") config.jumpTable[addr] = val;
                 else config.datas[addr] = val;
             }
@@ -130,12 +132,14 @@ class Disassembler {
     std::vector<offs_t> startAddresses;
     std::unordered_map<offs_t, std::string> labels;
     std::map<offs_t, std::string> equs;
+    std::map<int32_t, std::string> globals;
 
     using CustomHandlingResult = std::pair<offs_t, std::optional<std::vector<std::string>>>;
     std::function<CustomHandlingResult(const std::string&, offs_t)> customHandling;
 
     std::regex reIndAbsAdr {R"(\$([0-9a-fA-F]{3,}))"}; // Only replace $XXX if it's 3+ digits to avoid replacing small offsets
     std::regex rePcRel {R"(\((\[?)(\-?)\$([0-9a-fA-F]+),PC,)"};
+    std::regex reA5Rel {R"(\((\[?)(\-?)\$([0-9a-fA-F]+),A5)"};
 
 protected:
     inline offs_t read32BE(offs_t addr) const {
@@ -149,7 +153,7 @@ public:
     Disassembler(std::vector<uint8_t>& buffer_)
         : buffer(buffer_) {
 
-        std::regex reCallPrintInlineString(R"(^jsr\s+\b(PrintInlineString|PrintLargeText)\b)");
+        std::regex reCallPrintInlineString(R"(^jsr\s+\b(PrintInlineString|PrintInlineLargeText)\b)");
         customHandling = [=](const std::string& inst, offs_t address) -> CustomHandlingResult {
             if (std::regex_search(inst, reCallPrintInlineString)) {
                 offs_t q = address;
@@ -183,6 +187,10 @@ public:
 
     void setLabels(const std::unordered_map<offs_t, std::string>& labels_) {
         labels.insert(labels_.begin(), labels_.end());
+    }
+
+    void setGlobals(const std::map<int32_t, std::string>& globals_) {
+        globals = globals_;
     }
 
     void addMemoryBlock(BlockKind kind, offs_t addr, offs_t size) {
@@ -248,10 +256,18 @@ public:
         // blocks is already maintained in sorted order by start address
 
         FILE *ofp = stdout;
-        for (const auto& [addr, name] : equs) {
-            fprintf(ofp, "%s:  .equ $%06x\n", name.c_str(), addr);
+        if (equs.size() > 0) {
+            for (const auto& [addr, name] : equs) {
+                fprintf(ofp, "%s:  .equ $%06x\n", name.c_str(), addr);
+            }
+            fprintf(ofp, "\n");
         }
-        fprintf(ofp, "\n");
+        if (globals.size() > 0) {
+            for (const auto& [disp, name] : globals) {
+                fprintf(ofp, "%s:  .equ %s$%x\t\t; RAM_MIDDLE%d\n", name.c_str(), (disp < 0) ? "-" : "", -disp, disp);
+            }
+            fprintf(ofp, "\n");
+        }
         fprintf(ofp, ";; Memory blocks: #%zu\n", blocks.size());
         for (const auto& block : blocks) {
             dumpBlock(ofp, block, dasm, opcodes, params);
@@ -309,8 +325,8 @@ private:
             if (std::regex_match(s, m, reBra) || std::regex_match(s, m, reJmpAbs)) {
                 offs_t target = std::stoul(m[1].str(), nullptr, 16);
                 if (target > 0 && target < buffer.size()) {
-	                candidates.push_back(target);
-				}
+                    candidates.push_back(target);
+                }
                 break;
             } else if (std::regex_match(s, m, reJmpRel)) {
                 break;
@@ -331,10 +347,10 @@ private:
                        (k=2, isOffset=true, std::regex_match(s, m, reMoveInd) && (isMove=true))) {
                 offs_t target = std::stoul(m[k].str(), nullptr, 16);
                 if (isOffset) {
-					if (m[k-1] == "-")
-						target = -target;
+                    if (m[k-1] == "-")
+                        target = -target;
                     target += current_pc + 2;
-				}
+                }
                 // If it's PC relative, it's not absolute address.
                 // But Musashi might output absolute address if it's simple PC relative.
                 // For indirect, it outputs the displacement.
@@ -343,7 +359,7 @@ private:
                     break;
                 }
                 if (target > 0 && target < buffer.size()) {
-					// TODO: `move` の場合にはデータ確定にしてしまう
+                    // TODO: `move` の場合にはデータ確定にしてしまう
                     candidates.push_back(target);
                 }
             } else if (std::regex_search(s, m, reIllegal)) {
@@ -522,6 +538,28 @@ private:
     void replaceLabel(std::string& s, offs_t pc) {
         std::smatch m;
 
+        // A5-relative label replacement (Global variables)
+        std::string a5Result;
+        std::string::const_iterator searchStartA5(s.cbegin());
+        if (std::regex_search(searchStartA5, s.cend(), m, reA5Rel)) {
+            while (std::regex_search(searchStartA5, s.cend(), m, reA5Rel)) {
+                a5Result += std::string(searchStartA5, m[0].first);
+                bool isNegative = m[2].str() != "";
+                int32_t val = std::stoul(m[3].str(), nullptr, 16);
+                int32_t disp = isNegative ? -val : val;
+
+                auto itG = globals.find(disp);
+                if (itG != globals.end()) {
+                    a5Result += std::string("(") + m[1].str() + itG->second + ",A5";
+                } else {
+                    a5Result += m[0].str();
+                }
+                searchStartA5 = m[0].second;
+            }
+            a5Result += std::string(searchStartA5, s.cend());
+            s = a5Result;
+        }
+
         // PC-relative label replacement
         std::string pcResult;
         std::string::const_iterator searchStartPc(s.cbegin());
@@ -581,6 +619,7 @@ int main(int argc, char *argv[]) {
     Disassembler disasm(buffer);
     disasm.setEqus(config.equs);
     disasm.setLabels(config.labels);
+    disasm.setGlobals(config.globals);
     for (const auto& [addr, count] : config.jumpTable) {
         disasm.setJumpTable(addr, count);
     }

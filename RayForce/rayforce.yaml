@@ -6,6 +6,7 @@ equs:
   0x400000: RAM_TOP
   0x408000: RAM_MIDDLE
   0x41FFFC: STACK_BOTTOM
+  0x420000: RAM_BOTTOM
   0x440000: PALET_RAM
   0x4a0000: CONTROL_RAM
   0x4a0001: CONTROL_RAM_coinA
@@ -20,9 +21,12 @@ equs:
   0x660010: CONTROL01_RAM
   0x62443e: DrawBufferPageA
   0x6245c0: DrawBufferPageB
+  0xC00000: SOUND_RAM
   #
   0x410000: TaskBufferTop
   0x413000: TaskBufferBottom
+  #
+  0x400012: Irq3Occurred
 
 labels:
   0x000400: OnBoot
@@ -40,6 +44,7 @@ labels:
   0x000A9C: Irq3
   0x000AA4: jumpToMakeReset
   0x000AAC: Irq2_VBlankInterrupt
+  0x000AFA: waitIrq3
   0x000C44: FlipDisplayScreen
   0x000D3A: InitialPaletteData
   0x000ED4: TransferDrawBuffer
@@ -89,13 +94,16 @@ labels:
   0x001E74: printHexNibble
   0x001ED0: PrintBcd6
   0x001E90: HexTextTable
-  0x0024C2: PrintLargeText
+  0x0024C2: PrintInlineLargeText
+  0x0024E6: PrintLargeHex1
   0x00251A: HexTextTable2
-  0x002572: printLargeTextOneChr
+  0x00252A: printLargeTextOneChr
+  0x002572: printLargeTextOneChrRaw
   0x0025C2: LargeTextTable
   0x0026AA: ClearPfRam
   0x00273A: ClearTextRam
   0x002914: ClearRam
+  0x002946: GetNextRandom
   0x0029A8: paletRedTable2
   0x002A28: paletGreenTable2
   0x002AA8: paletBlueTable2
@@ -104,6 +112,8 @@ labels:
   0x003742: CheckCreditIncrement
   0x003760: skipCreditIncrement
   0x003C28: TaitoSignature
+  0x00559C: DisplayCreditLoop
+  0x005996: WaitAMomentTask
   0x005B18: RegionChrTable
   0x005B1C: VersionMain
   0x005B1D: VersionSub
@@ -184,6 +194,17 @@ labels:
   0x0126AA: Task19Start
   0x0A5ABC: Task20Start
   0x0AB2CA: Task21Start
+
+globals:
+  -0x5D8C: CoinInsertFlag
+  -0x5d9b: CreditNumberBak
+  -0x5d9c: CreditNumber
+  -0x5D78: CoinAInsertCount
+  -0x5D76: CoinBInsertCount
+  -0x5D94: CreditCoinCount
+  -0x5D92: CreditUpCount
+  -0x7f5e: DisplayEnabled
+  -0x5d51: DisplayPageNumber
 
 jumpTable:
   0x000000: 32 # 0x80 / 4
