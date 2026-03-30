@@ -58,6 +58,8 @@ labels:
   0x00162E: RestartTask
   0x001638: SpawnTask
   0x00165E: doSpawnTask
+  0x0016AA: SpawnTaskLatter
+  0x0016D0: SuicideTask
   0x001746: TaskStartAddressTable
   0x0017FE: RunCheckRam
   0x001832: runCheckRamFailed
@@ -161,11 +163,26 @@ labels:
   0x00714E: BalanceStr
   0x007159: ExitStr
   0x007170: SoundTest
+  0x007F9E: _5NormalGameStr
+  0x007FAC: DebugGameStr
+  0x007FB7: MakeChrTestStr
+  0x007FC5: ChrTestStr
+  0x007FD7: ScreenTestStr
+  0x007FE3: FfvTestStr
+  0x007FEC: MakeTableStr
+  0x007FF7: FscTestStr
+  0x008000: EnemyTestStr
   0x008926: WaitTask
   0x008942: ShowNoticeScreen
   0x0089A8: NoticeDataJapan
   0x008AD6: NoticeDataUSA
   0x009BA0: ApplyDrawBufferResult
+  0x009E26: GetSin
+  0x009E3A: GetCos
+  0x009E4E: GetSinQuarter
+  0x009E5E: GetCosQuarter
+  0x009EF6: SinTable
+  0x009F76: CosTable
   0x0B2192: PaletteData
   0x0B4812: PaletteDataEnd
   0x001D56: Halt1
@@ -195,6 +212,129 @@ labels:
   0x0A5ABC: Task20Start
   0x0AB2CA: Task21Start
 
+routines:
+  # SpawnTaskで起動しているタスクのアドレス
+  0x0055E2: UnknownTask001
+  0x013DBE: UnknownTask002
+  0x015C3A: UnknownTask003
+  0x017654: UnknownTask004
+  0x018B34: UnknownTask005
+  0x018B72: UnknownTask006
+  0x020F50: UnknownTask007
+  0x020FCA: UnknownTask008
+  0x02266A: UnknownTask009
+  0x023818: UnknownTask010
+  0x0238A2: UnknownTask011
+  0x023870: UnknownTask012
+  0x0238D4: UnknownTask013
+  0x0249D0: UnknownTask014
+  0x024EAE: UnknownTask015
+  0x025022: UnknownTask016
+  0x03D68E: UnknownTask017
+  0x04CC72: UnknownTask018
+  0x04CC7C: UnknownTask019
+  0x052726: UnknownTask020
+  0x074230: UnknownTask021
+  0x0742A2: UnknownTask022
+  0x074EDC: UnknownTask023
+  0x084712: UnknownTask024
+  0x09EE28: UnknownTask025
+  0x0A86F4: UnknownTask026
+  0x0A856A: UnknownTask027
+  0x0A9540: UnknownTask028
+  0x0A95F6: UnknownTask029
+  #
+  0x0090A4: UnknownTask030
+  0x00949c: UnknownTask031
+  0x01036C: UnknownTask032
+  0x013D7A: UnknownTask033
+  0x013D9E: UnknownTask034
+  0x01446E: UnknownTask035
+  0x01464A: UnknownTask036
+  0x0146AE: UnknownTask037
+  0x0175C8: UnknownTask038
+  0x017F48: UnknownTask039
+  0x017FB8: UnknownTask040
+  0x017EDE: UnknownTask041
+  0x0181BA: UnknownTask042
+  0x0184FC: UnknownTask043
+  0x018632: UnknownTask044
+  0x019E96: UnknownTask045
+  0x019EEC: UnknownTask046
+  0x019F08: UnknownTask047
+  0x01A40A: UnknownTask048
+  0x01A5BA: UnknownTask049
+  0x01ABDA: UnknownTask050
+  0x01ACCE: UnknownTask051
+  0x01AE14: UnknownTask052
+  0x01AE46: UnknownTask053
+  0x01B086: UnknownTask054
+  0x01C9EA: UnknownTask055
+  0x01CB14: UnknownTask056
+  0x01CB7C: UnknownTask057
+  0x01CBBA: UnknownTask058
+  0x020394: UnknownTask059
+  0x0212AC: UnknownTask060
+  0x021A0E: UnknownTask061
+  0x021BD0: UnknownTask062
+  0x021D5A: UnknownTask063
+  0x021EB0: UnknownTask064
+  0x022164: UnknownTask065
+  0x022258: UnknownTask066
+  0x022586: UnknownTask067
+  0x022CD8: UnknownTask068
+  0x023948: UnknownTask069
+  0x022C40: UnknownTask070
+  0x023A1A: UnknownTask071
+  0x024FBA: UnknownTask072
+  0x062CF8: UnknownTask073
+  0x0636A2: UnknownTask074
+  0x074F8E: UnknownTask075
+  0x07E4EE: UnknownTask076
+  0x08281C: UnknownTask077
+  0x09B9A6: UnknownTask078
+  0x09DC10: UnknownTask079
+  0x09EB4A: UnknownTask080
+  0x09EB56: UnknownTask081
+  0x09EB62: UnknownTask082
+  0x09EB6E: UnknownTask083
+  0x0A105E: UnknownTask084
+  0x0A108A: UnknownTask085
+  0x0A10C4: UnknownTask086
+  0x0A11A4: UnknownTask087
+  0x0A11FA: UnknownTask088
+  0x0A1306: UnknownTask089
+  0x0A1306: UnknownTask090
+  0x0A140E: UnknownTask091
+  0x0A14C6: UnknownTask092
+  0x0A157E: UnknownTask093
+  0x0A15B4: UnknownTask094
+  0x0A161C: UnknownTask095
+  0x0A169C: UnknownTask096
+  0x0A17FC: UnknownTask097
+  0x0A19CE: UnknownTask098
+  0x0A1844: UnknownTask099
+  0x0A19FA: UnknownTask100
+  0x0A1FF6: UnknownTask101
+  0x0A1B3E: UnknownTask102
+  0x0A1D62: UnknownTask103
+  0x0A205E: UnknownTask104
+  0x0A2062: UnknownTask105
+  0x0A20C4: UnknownTask106
+  0x0A20D4: UnknownTask107
+  0x0A22A4: UnknownTask108
+  0x0A2634: UnknownTask109
+  0x0A2698: UnknownTask110
+  0x0A27AA: UnknownTask111
+  0x0A280E: UnknownTask112
+  0x0A2936: UnknownTask113
+  #
+  0x013E24: UnknownTask114
+  0x014038: UnknownTask115
+  0x015CA0: UnknownTask116
+  0x01768E: UnknownTask117
+  0x020F82: UnknownTask118
+
 globals:
   -0x5D8C: CoinInsertFlag
   -0x5d9b: CreditNumberBak
@@ -207,28 +347,45 @@ globals:
   -0x5d51: DisplayPageNumber
 
 jumpTable:
-  0x000000: 32 # 0x80 / 4
-  0x001746: 22 # 0x58 / 4
-  0x002B4C: 3
-  0x005D8C: 6
-  0x007160: 4
-  0x012AC4: 24 # 26-2
-  0x012F78: 21
-  0x0130D4: 8
-  0x025D0E: 4
-  0x02BCE4: 4
-  0x02C004: 4
-  0x032748: 4
+  0x000000: 0x80
+  0x001746: 0x58
+  0x002B4C: 0x0c
+  0x005D8C: 0x18
+  0x007160: 0x10
+  0x012AC4: 0x60
+  0x012F78: 0x54
+  0x0130D4: 0x20
+  0x025D0E: 0x10
+  0x02BCE4: 0x10
+  0x02C004: 0x10
+  0x032748: 0x10
+  0x0AA1CC: 0x3C
   #
-  0x026AA8: 16  # ジャンプテーブルじゃなくて、データテーブルっぽい
-  0x027C7C: 4
+  0x026AA8: 0x40  # ジャンプテーブルじゃなくて、データテーブルっぽい
+  0x027C7C: 0x10
   #
-  0x03904C: 114  # 謎のでかいテーブル？
-  0x039214: 112
-  0x0393D4: 24
-  0x039434: 16
-  0x039474: 16
-  0x0394B4: 96
+  0x03904C: 0x1C8  # 謎のでかいテーブル？
+  0x039214: 0x1C0
+  0x0393D4: 0x60
+  0x039434: 0x40
+  0x039474: 0x40
+  0x0394B4: 0x180
+
+jumpOffsetTable:
+  0x00658A: 0x26
+  0x0065EA: 0x26
+  0x00A71C: 0x100
+  0x00A92E: 0x100
+  0x00AB78: 0x100
+  0x00ADA8: 0x100
+  0x00AFFE: 0x100
+  0x00B1DC: 0xfe
+  0x00B3F2: 0x100
+  0x00B5EE: 0x100
+  0x00B804: 0x100
+  0x04DACC: 0x10
+  0x061418: 0x08
+  0x063476: 0x08
 
 strings:
   - 0x001968
@@ -274,6 +431,15 @@ strings:
   - 0x0089EA  # IS FOR USE IN JAPAN ONLY.
   - 0x008A0E  # SALES,EXPORTS,OR OPERATION
   - 0x008A33  # OUTSIDE THIS TERRITORY
+  - 0x007F9E  # 5 NORMAL GAME
+  - 0x007FAC  # DEBUG GAME
+  - 0x007FB7  # MASK CHR TEST
+  - 0x007FC5  # CHR TEST
+  - 0x007FD7  # SCREEN TEST
+  - 0x007FE3  # FFV TEST
+  - 0x007FEC  # MAKE TABLE
+  - 0x007FF7  # FSC TEST
+  - 0x008000  # ENEMY TEST
 
 datas:
   0x0006A0: 0x80
@@ -308,13 +474,10 @@ datas:
   0x006E10: 4
   0x006E1C: 0x10
   0x006E7C: 0x08
-  0x00A92E: 0x100
-  0x00ADA8: 0x100
-  0x00AFFE: 0x100
-  0x00B1DC: 0xfe
-  0x00B3F2: 0x100
-  0x00B5EE: 0x100
-  0x00B804: 0x100
+  0x008380: 0x10
+  0x009EF6: 0x80
+  0x009F76: 0x200
+  0x00A46C: 0x200
   0x00B9E0: 16  #: 0x2000, - 0xD9E0
   0x02EE74: 2  # 不明
   0x03BEDA: 2  # 不明

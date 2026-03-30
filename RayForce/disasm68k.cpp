@@ -50,6 +50,7 @@ std::vector<uint8_t> loadFile(const char* filename) {
 enum class BlockKind {
     CODE,
     JUMP_TABLE,
+    JUMP_OFFSET_TABLE,
     STRING,
     DATA,
     UNKONWN,
@@ -65,9 +66,11 @@ struct Config {
     std::unordered_map<offs_t, std::string> equs;
     std::unordered_map<offs_t, std::string> labels;
     std::unordered_map<offs_t, size_t> jumpTable;
+    std::unordered_map<offs_t, size_t> jumpOffsetTable;
     std::vector<offs_t> strings;
     std::unordered_map<offs_t, size_t> datas;
     std::map<int32_t, std::string> globals;
+    std::unordered_map<offs_t, std::string> routines;
 };
 
 Config loadConfig(const char* filename) {
@@ -97,7 +100,7 @@ Config loadConfig(const char* filename) {
             continue;
         }
 
-        if (section == "equs" || section == "labels" || section == "globals") {
+        if (section == "equs" || section == "labels" || section == "globals" || section == "routines") {
             if (std::regex_search(line, m, reMapEntry)) {
                 int32_t val32 = (int32_t)std::stoll(m[1].str(), nullptr, 0);
                 std::string name = m[2].str();
@@ -105,15 +108,17 @@ Config loadConfig(const char* filename) {
                 name.erase(name.begin(), std::find_if(name.begin(), name.end(), [](unsigned char ch) { return !std::isspace(ch); }));
                 name.erase(std::find_if(name.rbegin(), name.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), name.end());
 
-                if (section == "equs") config.equs[(offs_t)val32] = name;
-                else if (section == "labels") config.labels[(offs_t)val32] = name;
-                else config.globals[val32] = name;
+                if (section == "equs") config.equs[val32] = name;
+                else if (section == "labels") config.labels[val32] = name;
+                else if (section == "globals") config.globals[val32] = name;
+                else if (section == "routines") config.routines[val32] = name;
             }
-        } else if (section == "jumpTable" || section == "datas") {
+        } else if (section == "jumpTable" || section == "jumpOffsetTable" || section == "datas") {
             if (std::regex_search(line, m, reMapEntry)) {
                 offs_t addr = (offs_t)std::stoll(m[1].str(), nullptr, 0);
                 size_t val = (size_t)std::stoll(m[2].str(), nullptr, 0);
                 if (section == "jumpTable") config.jumpTable[addr] = val;
+                else if (section == "jumpOffsetTable") config.jumpOffsetTable[addr] = val;
                 else config.datas[addr] = val;
             }
         } else if (section == "strings") {
@@ -142,6 +147,12 @@ class Disassembler {
     std::regex reA5Rel {R"(\((\[?)(\-?)\$([0-9a-fA-F]+),A5)"};
 
 protected:
+    inline offs_t read16BE(offs_t addr) const {
+        if (addr + 1 >= buffer.size())
+            return 0;
+        return ((offs_t)buffer[addr + 0] << 8) | (offs_t)buffer[addr + 1];
+    }
+
     inline offs_t read32BE(offs_t addr) const {
         if (addr + 3 >= buffer.size())
             return 0;
@@ -201,12 +212,25 @@ public:
         blocks.insert(it, block);
     }
 
-    void setJumpTable(offs_t addr, size_t count) {
-        addMemoryBlock(BlockKind::JUMP_TABLE, addr, count * 4);
+    void setJumpTable(offs_t addr, size_t size) {
+        addMemoryBlock(BlockKind::JUMP_TABLE, addr, size);
         if (labels.find(addr) == labels.end())
             labels[addr] = getAddressLabel(addr);
-        for (size_t i = 0; i < count; ++i) {
-            offs_t target = read32BE(addr + i * 4);
+        for (size_t i = 0; i < size; i += 4) {
+            offs_t target = read32BE(addr + i);
+            if (target > 0 && target < buffer.size()) {
+                addStartAddress(target);
+            }
+        }
+    }
+
+    void setJumpOffsetTable(offs_t addr, size_t size) {
+        addMemoryBlock(BlockKind::JUMP_OFFSET_TABLE, addr, size);
+        if (labels.find(addr) == labels.end())
+            labels[addr] = getAddressLabel(addr);
+        for (size_t i = 0; i < size; i += 2) {
+            int16_t offset = (int16_t)read16BE(addr + i);
+            offs_t target = (addr + offset) & 0xffffff;
             if (target > 0 && target < buffer.size()) {
                 addStartAddress(target);
             }
@@ -302,10 +326,12 @@ private:
         std::regex reJmpInd(R"(jmp\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*\]?\))");
         std::regex reJsrInd(R"(jsr\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*\]?\))");
         std::regex reLeaInd(R"(lea\s+\((\-?)\$?([0-9a-fA-F]+),PC.*,\s*([aA][0-7]))");
-        std::regex reMoveInd(R"(move\.[lwb]\s+\((\-?)\$([0-9a-fA-F]+),PC.*)");
+        std::regex reMoveInd(R"(move\.[lwb]\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*)");
 
         std::string sRts = "rts", sRte = "rte";
         std::regex reIllegal(R"(\b; (ILLEGAL|opcode 1010)\b)");
+
+        std::regex reStopMark(R"(\b(SuicideTask)\b)");
 
         bool unknown = false;
         std::vector<offs_t> candidates;
@@ -371,6 +397,9 @@ private:
 
             replaceLabel(s, current_pc);
 
+			if (std::regex_search(s, m, reStopMark))
+				break;
+
             const auto customResult = customHandling(s, pc);
             if (customResult.first != pc) {
                 pc = customResult.first;
@@ -430,6 +459,27 @@ private:
                     snprintf(buf, sizeof(buf), "dc.l   $%08x", p);
                 fprintf(ofp, "    %-40s; %06X:", buf, pc);
                 for (offs_t b = 0; b < 4; ++b) {
+                    if ((b & 1) == 0)
+                        fprintf(ofp, " ");
+                    fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));
+                }
+                fprintf(ofp, "\n");
+            }
+            fprintf(ofp, "\n");
+            return;
+        case BlockKind::JUMP_OFFSET_TABLE:
+            fprintf(ofp, "%s:\n", labels[block.start].c_str());
+            for (offs_t pc = block.start; pc < block.end; pc += 2) {
+                int16_t offset = (int16_t)read16BE(pc);
+                offs_t p = (block.start + offset) & 0xffffff;
+                const auto it = labels.find(p);
+                char buf[64];
+                if (it != labels.end())
+                    snprintf(buf, sizeof(buf), "dc.w   %s-%s", it->second.c_str(), labels[block.start].c_str());
+                else
+                    snprintf(buf, sizeof(buf), "dc.w   $%04x", (uint16_t)offset);
+                fprintf(ofp, "    %-40s; %06X:", buf, pc);
+                for (offs_t b = 0; b < 2; ++b) {
                     if ((b & 1) == 0)
                         fprintf(ofp, " ");
                     fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));
@@ -620,8 +670,15 @@ int main(int argc, char *argv[]) {
     disasm.setEqus(config.equs);
     disasm.setLabels(config.labels);
     disasm.setGlobals(config.globals);
-    for (const auto& [addr, count] : config.jumpTable) {
-        disasm.setJumpTable(addr, count);
+    disasm.setLabels(config.routines);
+    for (const auto& [addr, _count] : config.routines) {
+        disasm.addStartAddress(addr);
+    }
+    for (const auto& [addr, bytes] : config.jumpTable) {
+        disasm.setJumpTable(addr, bytes);
+    }
+    for (const auto& [addr, bytes] : config.jumpOffsetTable) {
+        disasm.setJumpOffsetTable(addr, bytes);
     }
     for (const auto& addr : config.strings) {
         disasm.addStringStart(addr);
