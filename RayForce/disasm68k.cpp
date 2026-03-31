@@ -9,6 +9,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <map>
 
 #include "emu.h"
 #include "m68kmusashi.h"
@@ -71,6 +72,7 @@ struct Config {
     std::unordered_map<offs_t, size_t> datas;
     std::map<int32_t, std::string> globals;
     std::unordered_map<offs_t, std::string> routines;
+    std::unordered_map<offs_t, std::string> comments;
 };
 
 Config loadConfig(const char* filename) {
@@ -103,16 +105,28 @@ Config loadConfig(const char* filename) {
         if (section == "equs" || section == "labels" || section == "globals" || section == "routines" || section == "strings") {
             if (std::regex_search(line, m, reMapEntry)) {
                 int32_t val32 = (int32_t)std::stoll(m[1].str(), nullptr, 0);
-                std::string name = m[2].str();
-                // trim whitespace from name
-                name.erase(name.begin(), std::find_if(name.begin(), name.end(), [](unsigned char ch) { return !std::isspace(ch); }));
-                name.erase(std::find_if(name.rbegin(), name.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), name.end());
+                std::string entry = m[2].str();
+
+                size_t sepPos = entry.find('|');
+                std::string name = (sepPos == std::string::npos) ? entry : entry.substr(0, sepPos);
+                std::string comment = (sepPos == std::string::npos) ? "" : entry.substr(sepPos + 1);
+
+                auto trim = [](std::string& s) {
+                    s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char ch) { return !std::isspace(ch); }));
+                    s.erase(std::find_if(s.rbegin(), s.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), s.end());
+                };
+                trim(name);
+                trim(comment);
 
                 if (section == "equs") config.equs[val32] = name;
                 else if (section == "labels") config.labels[val32] = name;
                 else if (section == "globals") config.globals[val32] = name;
                 else if (section == "routines") config.routines[val32] = name;
                 else if (section == "strings") config.strings[val32] = name;
+
+                if (!comment.empty()) {
+                    config.comments[val32] = comment;
+                }
             }
         } else if (section == "jumpTable" || section == "jumpOffsetTable" || section == "datas") {
             if (std::regex_search(line, m, reMapEntry)) {
@@ -132,6 +146,7 @@ class Disassembler {
     std::vector<MemoryBlock> blocks;
     std::vector<offs_t> startAddresses;
     std::unordered_map<offs_t, std::string> labels;
+    std::unordered_map<offs_t, std::string> comments;
     std::map<offs_t, std::string> equs;
     std::map<int32_t, std::string> globals;
 
@@ -194,6 +209,10 @@ public:
 
     void setLabels(const std::unordered_map<offs_t, std::string>& labels_) {
         labels.insert(labels_.begin(), labels_.end());
+    }
+
+    void setComments(const std::unordered_map<offs_t, std::string>& comments_) {
+        comments.insert(comments_.begin(), comments_.end());
     }
 
     void setGlobals(const std::map<int32_t, std::string>& globals_) {
@@ -307,6 +326,27 @@ private:
         return std::string(buf);
     }
 
+    void printLabelWithComment(FILE* ofp, offs_t addr) {
+        auto itL = labels.find(addr);
+        if (itL == labels.end()) return;
+
+        auto itC = comments.find(addr);
+        if (itC != comments.end()) {
+            std::string c = itC->second;
+            size_t pos = 0;
+            while ((pos = c.find("\\n", pos)) != std::string::npos) {
+                c.replace(pos, 2, "\n");
+                pos += 1;
+            }
+            std::stringstream ss(c);
+            std::string line;
+            while (std::getline(ss, line)) {
+                fprintf(ofp, ";; %s\n", line.c_str());
+            }
+        }
+        fprintf(ofp, "%s:\n", itL->second.c_str());
+    }
+
     void analyzeBlock(m68k_disassembler& dasm, disasm_data_buffer& opcodes, disasm_data_buffer& params, offs_t startAddress) {
         if (labels.find(startAddress) == labels.end())
             labels[startAddress] = getAddressLabel(startAddress);
@@ -331,7 +371,7 @@ private:
         std::regex reMoveInd(R"(move\.[lwb]\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*)");
 
         std::string sRts = "rts", sRte = "rte";
-        std::regex reIllegal(R"(\b; (ILLEGAL|opcode 1010)\b)");
+        std::regex reIllegal(R"(\b; (ILLEGAL|opcode [01]+)\b)");
 
         std::regex reStopMark(R"(\b(SuicideTask)\b)");
 
@@ -450,7 +490,7 @@ private:
     void dumpBlock(FILE* ofp, const MemoryBlock& block, m68k_disassembler& dasm, disasm_data_buffer& opcodes, disasm_data_buffer& params) {
         switch (block.kind) {
         case BlockKind::JUMP_TABLE:
-            fprintf(ofp, "%s:\n", labels[block.start].c_str());
+            printLabelWithComment(ofp, block.start);
             for (offs_t pc = block.start; pc < block.end; pc += 4) {
                 offs_t p = read32BE(pc);
                 const auto it = labels.find(p);
@@ -470,7 +510,7 @@ private:
             fprintf(ofp, "\n");
             return;
         case BlockKind::JUMP_OFFSET_TABLE:
-            fprintf(ofp, "%s:\n", labels[block.start].c_str());
+            printLabelWithComment(ofp, block.start);
             for (offs_t pc = block.start; pc < block.end; pc += 2) {
                 int16_t offset = (int16_t)read16BE(pc);
                 offs_t p = (block.start + offset) & 0xffffff;
@@ -492,28 +532,18 @@ private:
             return;
         case BlockKind::STRING:
             {
-                fprintf(ofp, "%s:\n", labels[block.start].c_str());
+                printLabelWithComment(ofp, block.start);
 
                 char buf[64];
                 snprintf(buf, sizeof(buf), ".string \"%s\"", &buffer[block.start]);
 
-                // std::stringbuf bin;
-                // for (offs_t i = 0; ; ) {
-                // 	uint8_t c = buffer[block.start + i++];
-                // 	char hex[8];
-                // 	size_t len = snprintf(hex, sizeof(hex), " $%02x", c);
-                // 	bin.sputn(hex, len);
-                // 	if (c == 0)
-                // 		break;
-                // }
-                // fprintf(ofp, "    %-40s; %06X:%s\n", buf, block.start, bin.str().c_str());
                 fprintf(ofp, "    %-40s; %06X:\n", buf, block.start);
                 fprintf(ofp, "\n");
             }
             return;
         case BlockKind::DATA:
             {
-                fprintf(ofp, "%s:\n", labels[block.start].c_str());
+                printLabelWithComment(ofp, block.start);
 
                 char buf[64];
                 snprintf(buf, sizeof(buf), ".string \"%s\"", &buffer[block.start]);
@@ -552,10 +582,7 @@ private:
         std::regex reA7(R"(A7)");
         std::string sSP = "SP";
         for (offs_t pc = block.start; pc < block.end; ) {
-            auto it = labels.find(pc);
-            if (it != labels.end()) {
-                fprintf(ofp, "%s:\n", it->second.c_str());
-            }
+            printLabelWithComment(ofp, pc);
 
             std::stringstream ss;
             offs_t bytes = dasm.disassemble(ss, pc, opcodes, params) & util::disasm_interface::LENGTHMASK;
@@ -671,6 +698,7 @@ int main(int argc, char *argv[]) {
     Disassembler disasm(buffer);
     disasm.setEqus(config.equs);
     disasm.setLabels(config.labels);
+    disasm.setComments(config.comments);
     disasm.setGlobals(config.globals);
     disasm.setLabels(config.routines);
     for (const auto& [addr, _count] : config.routines) {

@@ -24,7 +24,8 @@ equs:
   0xC00000: SOUND_RAM
   #
   0x410000: TaskBufferTop
-  0x413000: TaskBufferBottom
+  0x413000: CurrentRunningTask
+  0x413004: MainSpSave
   #
   0x400012: Irq3Occurred
 
@@ -37,30 +38,36 @@ labels:
   0x0006A0: paletRedTable
   0x000720: paletGreenTable
   0x0007A0: paletBlueTable
-  0x000824: ClearChrRam
-  0x000826: ClearChrRamReturnToA0
+  0x000824: SetupTextChrPattern
+  0x000826: SetupTextChrPatternReturnToA0
   0x000A7C: MakeReset
   0x000A98: Interrupt_Nop
   0x000A9C: Irq3
   0x000AA4: jumpToMakeReset
-  0x000AAC: Irq2_VBlankInterrupt
+  0x000AAC: Irq2_VBlankInterrupt | 毎フレームタイマー割込される
   0x000AFA: waitIrq3
   0x000C44: FlipDisplayScreen
+  0x000CAE: TiltOcurred
   0x000D3A: InitialPaletteData
   0x000ED4: TransferDrawBuffer
   0x000EF0: copyTileScrollRegister
   0x000F54: FetchCoinInsert
-  0x0014A6: TaskScheduler
-  0x0014B6: taskSchedulerLoop
-  0x0014F2: YieldTask0
-  0x001512: YieldTask
-  0x00152C: KillTask
-  0x00162E: RestartTask
-  0x001638: SpawnTask
+  0x0014A6: RunAllTask
+  0x0014B6: runAllTaskLoop
+  0x0014F2: WaitTask | 次のタスクに処理を譲る\nIn: [SP+0.w]=ウェイトフレーム数
+  0x001512: nextTask
+  0x00152C: KillTask | 対象のタスクを探して殺す\nIn: [SP+0.w]=タスク番号
+  0x001576: SleepTask | 対象のタスクを探して眠らせる？\nIn: [SP+0.w]=タスク番号
+  0x0015D4: SleepTask2 | 対象のタスクを探して眠らせる？違いは0じゃなく1をセット\nIn: [SP+0.w]=タスク番号
+  0x00162E: RestartTask | In: [SP+0.w]=タスク番号\n一旦Killして、再度Spawn
+  0x001638: SpawnTask | In: [SP+0.w]=タスク番号\nタスク番号が1の場合デフォルトの動作が即`rts`で、\n実質的に[SP+2.l]の継続アドレスがタスク本体として実行される。
   0x00165E: doSpawnTask
-  0x0016AA: SpawnTaskLatter
-  0x0016D0: SuicideTask
+  0x0016A0: RestartTaskBottom | In: [SP+0.w]=タスク番号
+  0x0016AA: SpawnTaskBottom | TCBの先頭からじゃなく末尾から空きを探す\nIn: [SP+0.w]=タスク番号
+  0x0016D0: SuicideTask | 現在実行中のタスクを殺す
+  0x0016DE: ClearNonMainTasks | メインタスク（先頭のやつ）、それと現在のタスク以外は殺す
   0x001746: TaskStartAddressTable
+  0x0017A0: RunCheckRom
   0x0017FE: RunCheckRam
   0x001832: runCheckRamFailed
   0x001836: RunCheckPaletRam
@@ -98,6 +105,9 @@ labels:
   0x00252A: printLargeTextOneChr
   0x002572: printLargeTextOneChrRaw
   0x0025C2: LargeTextTable
+  0x0025C3: LargeTextTable+1
+  0x0025C4: LargeTextTable+2
+  0x0025C5: LargeTextTable+3
   0x0026AA: ClearPfRam
   0x00273A: ClearTextRam
   0x002914: ClearRam
@@ -133,6 +143,10 @@ labels:
   0x006EBE: ChooseMenuItemPalette
   0x006F98: FactorySetting
   0x007170: SoundTest
+  0x007898: Print1PScore
+  0x0078BC: Print2PScore
+  0x0078DE: UpdateHighScore
+  0x0078E2: PrintHighScore
   0x008926: WaitTask
   0x008942: ShowNoticeScreen
   0x0089A8: NoticeDataJapan
@@ -144,17 +158,23 @@ labels:
   0x009E5E: GetCosQuarter
   0x009EF6: SinTable
   0x009F76: CosTable
+  0x00A3F6: GetSin1024
+  0x00A454: GetCos1024
+  0x00A46C: Sin256Table
   0x0B2192: PaletteData
   0x0B4812: PaletteDataEnd
+  0x00A6C2: GetTangentSinCos? | In: (D0,D1)=元座標、(D2,D3)=目的座標\nOut: D0=主方向角度？,D1=精度？
+  0x00B9E0: TangentTable | 各2バイト、[0]=角度？、[1]=精度？
   0x001D56: Halt1
   0x003B8C: Halt2
+  0x0D857C: TextChrPatternTable
   #
   0x0044D8: MainTaskStart
   0x00179E: Task01DummyStart
   0x005B1E: Task02TestModeStart
-  0x0083EA: Task03Start
+  0x0083EA: AdvertiseDemoTaskStart | 3:NOTICE〜アドバタイズデモ？
   0x028D2E: Task04Start
-  0x00775E: Task05Start
+  0x00775E: DisplayUITaskStart | 5:スコア、クレジットなどのUI表示？\nゲーム中は他に一緒に6,9,10が実行される
   0x025BDE: Task06Start
   0x03967A: Task07Start
   0x030122: Task08Start
@@ -165,12 +185,12 @@ labels:
   0x0A3A42: Task13Start
   0x0A44F2: Task14Start
   0x0A4EAC: Task15Start
-  0x009000: Task16Start
+  0x009000: PlayDemoTaskStart | 16:プレイデモ？
   0x03A6D6: Task17Start
   0x0A77FA: Task18Start
   0x0126AA: Task19Start
   0x0A5ABC: Task20Start
-  0x0AB2CA: Task21Start
+  0x0AB2CA: TitleScreenTaskStart | 21:タイトル画面？
 
 routines:
   # SpawnTaskで起動しているタスクのアドレス
@@ -296,6 +316,9 @@ routines:
   0x020F82: UnknownTask118
 
 globals:
+  -0x5d06: HighScore
+  -0x5d16: Score1P
+  -0x5d12: Score2P
   -0x5D8C: CoinInsertFlag
   -0x5d9b: CreditNumberBak
   -0x5d9c: CreditNumber
@@ -315,10 +338,38 @@ jumpTable:
   0x012AC4: 0x60
   0x012F78: 0x54
   0x0130D4: 0x20
+  0x024A94: 0x0c
   0x025D0E: 0x10
   0x02BCE4: 0x10
+  0x02BEB6: 0x10
   0x02C004: 0x10
+  0x02C152: 0x10
+  0x03287E: 0x64
+  0x033224: 0x64
+  0x033C88: 0x64
+  0x0346D4: 0x64
   0x032748: 0x10
+  0x047E56: 0x12
+  0x048FB8: 0x20
+  0x04A060: 0x10
+  0x04B746: 0x10
+  0x04B8C0: 0x18
+  0x04BA16: 0x28
+  0x04BE6A: 0x20
+  0x0536FE: 0x10
+  0x0554AA: 0x10
+  0x05BCA4: 0x10
+  0x066594: 0x10
+  0x06D530: 0x60
+  0x06D734: 0x18
+  0x07362A: 0x2c
+  0x07444C: 0x0c
+  0x07B78C: 0x10
+  0x07C5D0: 0x10
+  0x07D6CA: 0x0c
+  0x07D6CA: 0x0c
+  0x0849A8: 0x0c
+  0x09CAC0: 0x18
   0x0AA1CC: 0x3C
   #
   0x026AA8: 0x40  # ジャンプテーブルじゃなくて、データテーブルっぽい
@@ -346,6 +397,7 @@ jumpOffsetTable:
   0x04DACC: 0x10
   0x061418: 0x08
   0x063476: 0x08
+  0x0AB364: 0x08
 
 strings:
   0x001968: WorkRamErrorStr
@@ -406,7 +458,7 @@ datas:
   0x000720: 0x80
   0x0007A0: 0x80
   0x000A34: 8
-  0x000A3C: 0x10
+  0x000A3C: 0x40
   0x000D3A: 0x3c
   0x000D76: 0x14
   0x000D8A: 0x1c
@@ -439,13 +491,26 @@ datas:
   0x009F76: 0x200
   0x00A46C: 0x200
   0x00B9E0: 16  #: 0x2000, - 0xD9E0
+  0x017f80: 0x38
+  0x020414: 8
+  0x02041E: 8
+  0x020428: 10
+  0x028BB6: 0x60
+  0x028C16: 0x20
   0x02EE74: 2  # 不明
+  0x035050: 16  # 不明、乗算テーブル？
   0x03BEDA: 2  # 不明
   0x03CCB2: 2  # 不明
+  0x03E026: 0x74
+  0x03FE58: 0x10
   0x042D00: 2  # 不明
   0x0430D4: 2  # 不明
   0x044C50: 2  # 不明
+  0x048140: 0x50
+  0x048190: 0x100
+  0x04A726: 0x80
   0x04D6E0: 2  # 不明
+  0x04D90C: 0x10
   0x05296A: 2  # 不明
   0x053014: 2  # 不明
   0x054598: 2  # 不明
