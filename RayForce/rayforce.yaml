@@ -53,6 +53,7 @@ labels:
   0x000ED4: TransferDrawBuffer
   0x000EF0: copyTileScrollRegister
   0x000F54: FetchCoinInsert
+  # 0x0139F8: SpawnStageTasks
   0x0014A6: RunAllTask
   0x0014B6: runAllTaskLoop
   0x0014F2: WaitTask | 次のタスクに処理を譲る\nIn: [SP+0.w]=ウェイトフレーム数
@@ -126,8 +127,16 @@ labels:
   0x003742: CheckCreditIncrement
   0x003760: skipCreditIncrement
   0x003C28: TaitoSignature
+  0x00442C: StopBgm
   0x00475A: DetectStartButtonPressed
-  0x0047BE: InitializeGameStart
+  0x00477A: PlayStartSfx
+  0x004788: StartGameSequence
+  0x0047BE: MainGameLoop | 実質的なメインゲーム進行管理
+  0x004B3C: DisplayContinueScreen
+  0x0050EC: GameOverSequence | ゲームオーバー後のクリーンアップとタイトル戻り
+  0x005834: InitializeStage
+  0x007D70: PlayStartSfx_1P?
+  0x007E46: InitializeMainWork
   0x00559C: DisplayCreditLoop
   0x005996: WaitAMomentTask
   0x005B18: RegionChrTable
@@ -155,7 +164,6 @@ labels:
   0x0078BC: Print2PScore
   0x0078DE: UpdateHighScore
   0x0078E2: PrintHighScore
-  0x008926: WaitTask
   0x008942: ShowNoticeScreen
   0x0089A8: NoticeDataJapan
   0x008AD6: NoticeDataUSA
@@ -202,9 +210,11 @@ labels:
   0x0AB2CA: TitleScreenTaskStart | 21:タイトル画面？
 
 routines:
-  # SpawnTaskで起動しているタスクのアドレス
-  0x0055E2: UnknownTask001
-  0x013DBE: UnknownTask002
+  0x0055E2: MainSequenceTask
+  0x0B5194: StartGameSequenceTask
+  0x0B5230: UpdateScoreDisplayTask
+  0x0B5296: ClearPlayerStatusTask
+  0x013DBE: PlayerControlTask
   0x015C3A: UnknownTask003
   0x017654: UnknownTask004
   0x018B34: UnknownTask005
@@ -219,7 +229,7 @@ routines:
   0x0249D0: UnknownTask014
   0x024EAE: UnknownTask015
   0x025022: UnknownTask016
-  0x03D68E: UnknownTask017
+  0x03D68E: PlayerWeaponManagerTask
   0x04CC72: UnknownTask018
   0x04CC7C: UnknownTask019
   0x052726: UnknownTask020
@@ -235,11 +245,11 @@ routines:
   #
   0x0090A4: UnknownTask030
   0x00949c: UnknownTask031
-  0x01036C: UnknownTask032
+  0x01036C: StageProgressionTask
   0x013D7A: UnknownTask033
   0x013D9E: UnknownTask034
   0x01446E: UnknownTask035
-  0x01464A: UnknownTask036
+  0x01464A: BackgroundScrollTask
   0x0146AE: UnknownTask037
   0x0175C8: UnknownTask038
   0x017F48: UnknownTask039
@@ -326,6 +336,8 @@ routines:
 
 globals:
   -0x7F5E: DisplayEnabled
+  -0x7F67: InputPort1P
+  -0x7F65: InputPort2P
   -005DA4: PalettePointer
   -0x5D9c: CreditNumber
   -0x5D9b: CreditNumber+1
@@ -334,10 +346,25 @@ globals:
   -0x5D8C: CoinInsertFlag
   -0x5D78: CoinAInsertCount
   -0x5D76: CoinBInsertCount
+  -0x5D77: CoinA_InsertBak
+  -0x5D75: CoinB_InsertBak
+  -0x5D54: ServiceSwitch
+  # -0x5D52: IsFreePlay | フリープレイではなさそう
   -0x5D51: DisplayPageNumber
-  -0x5D16: Score1P
+  -0x5D4C: IsGameOver | 常に1、IsGameOverではないっぽい
+  -0x5D1C: Advertising | 0=起動時、1=アドバタイズ実行中、-1=クレジット投入・ゲーム中。ゲームオーバーになった瞬間に1に変わる。
+  -0x5D1A: Is1PPlaying | プレイ中は`ffff`、死ぬと上位バイトが`0`にクリアされるが、下位はタイトルに戻るまで`ff`。
+  -0x5D19: Is1PPlaying+1
+  -0x5D18: Is2PPlaying
+  -0x5D17: Is2PPlaying+1
+  -0x5D16: Score1P | BCD
   -0x5D12: Score2P
+  -0x5D0E: HighScore1P_Internal
+  -0x5D0A: HighScore2P_Internal
   -0x5D06: HighScore
+  -0x5CEE: AreaNumber | 1~7
+  -0x5CEC: AreaNumberSelect | デバッグメニューでのエリア選択用？
+  -0x473A: AttractTimer
 
 jumpTable:
   0x000000: 0x80
@@ -498,6 +525,7 @@ datas:
   0x006E10: 4
   0x006E1C: 0x10
   0x006E7C: 0x08
+  0x007eca: 0x0a
   0x008380: 0x10
   0x009EF6: 0x80
   0x009F76: 0x200

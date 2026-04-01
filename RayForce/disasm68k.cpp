@@ -305,13 +305,39 @@ public:
         FILE *ofp = stdout;
         if (equs.size() > 0) {
             for (const auto& [addr, name] : equs) {
-                fprintf(ofp, "%s:  .equ $%06x\n", name.c_str(), addr);
+                char buf[128];
+                snprintf(buf, sizeof(buf), "%s:  .equ $%06x", name.c_str(), addr);
+                auto itC = comments.find(addr);
+                if (itC != comments.end()) {
+                    std::string c = itC->second;
+                    size_t pos = 0;
+                    while ((pos = c.find("\\n", pos)) != std::string::npos) {
+                        c.replace(pos, 2, " ");
+                        pos += 1;
+                    }
+                    fprintf(ofp, "%-40s; %s\n", buf, c.c_str());
+                } else {
+                    fprintf(ofp, "%s\n", buf);
+                }
             }
             fprintf(ofp, "\n");
         }
         if (globals.size() > 0) {
             for (const auto& [disp, name] : globals) {
-                fprintf(ofp, "%s:  .equ %s$%x\t\t; RAM_MIDDLE%d\n", name.c_str(), (disp < 0) ? "-" : "", -disp, disp);
+                char buf[128];
+                snprintf(buf, sizeof(buf), "%s:  .equ %s$%x", name.c_str(), (disp < 0) ? "-" : "", -disp);
+                auto itC = comments.find(static_cast<offs_t>(disp));
+                if (itC != comments.end()) {
+                    std::string c = itC->second;
+                    size_t pos = 0;
+                    while ((pos = c.find("\\n", pos)) != std::string::npos) {
+                        c.replace(pos, 2, " ");
+                        pos += 1;
+                    }
+                    fprintf(ofp, "%-40s; RAM_MIDDLE%d, %s\n", buf, disp, c.c_str());
+                } else {
+                    fprintf(ofp, "%-40s; RAM_MIDDLE%d\n", buf, disp);
+                }
             }
             fprintf(ofp, "\n");
         }
@@ -328,10 +354,7 @@ private:
         return std::string(buf);
     }
 
-    void printLabelWithComment(FILE* ofp, offs_t addr) {
-        auto itL = labels.find(addr);
-        if (itL == labels.end()) return;
-
+    void printCommentOnly(FILE* ofp, offs_t addr) {
         auto itC = comments.find(addr);
         if (itC != comments.end()) {
             std::string c = itC->second;
@@ -346,6 +369,13 @@ private:
                 fprintf(ofp, ";; %s\n", line.c_str());
             }
         }
+    }
+
+    void printLabelWithComment(FILE* ofp, offs_t addr) {
+        auto itL = labels.find(addr);
+        if (itL == labels.end()) return;
+
+        printCommentOnly(ofp, addr);
         fprintf(ofp, "%s:\n", itL->second.c_str());
     }
 
