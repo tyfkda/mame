@@ -353,7 +353,7 @@ private:
         offs_t pc = startAddress;
 
         std::regex reBra(R"(bra\s+\$([0-9a-fA-F]+))");
-        std::regex reBxx(R"(b(eq|ne|cc|cs|ge|gt|hi|le|ls|lt|mi|pl|vc|vs)\s+\$([0-9a-fA-F]+))");
+        std::regex reBxx(R"(b(eq|ne|cc|cs|ge|gt|hi|le|ls|lt|mi|pl|vc|vs)\s+\$([0-9a-fA-F]+)(;\s+\(\d+\+\))?)");
         std::regex reJmpAbs(R"(jmp\s+\$([0-9a-fA-F]+)(\.[wl])?)");
         std::regex reJmpRel(R"(jmp\s+\([aA][0-7]\))");
         std::regex reDbra(R"(dbra\s+([dD][0-7]),\s*\$([0-9a-fA-F]+))");
@@ -408,8 +408,8 @@ private:
                        (k=1, std::regex_match(s, m, reJsrAbs)) ||
                        (k=1, std::regex_match(s, m, reJsrRel)) ||
                        (k=1, std::regex_match(s, m, reBsr)) ||
-                       (k=1, std::regex_match(s, m, reLeaAbs)) ||
-                       (k=1, std::regex_match(s, m, reLeaRel)) ||
+                       (k=1, std::regex_match(s, m, reLeaAbs) && (isMove=true)) ||
+                       (k=1, std::regex_match(s, m, reLeaRel) && (isMove=true)) ||
                        (k=1, std::regex_match(s, m, reMovea) && (isMove=true)) ||
                        (k=2, isOffset=true, std::regex_match(s, m, reJsrInd)) ||
                        (k=2, isOffset=true, std::regex_match(s, m, reLeaInd)) ||
@@ -423,11 +423,12 @@ private:
                 // If it's PC relative, it's not absolute address.
                 // But Musashi might output absolute address if it's simple PC relative.
                 // For indirect, it outputs the displacement.
-                if (!isMove && (target & 1) != 0) {
-                    unknown = true;
-                    break;
-                }
-                if (target > 0 && target < buffer_size) {
+                if ((target & 1) != 0) {
+                	if (!isMove) {
+	                    unknown = true;
+    	                break;
+					}
+                } else if (target > 0 && target < buffer_size) {
                     // TODO: `move` の場合にはデータ確定にしてしまう
                     candidates.push_back(target);
                 }
