@@ -377,7 +377,8 @@ private:
 
         bool unknown = false;
         std::vector<offs_t> candidates;
-        while (pc < buffer.size()) {
+        size_t buffer_size = buffer.size();
+        while (pc < buffer_size) {
             if (isContained(pc) && pc != startAddress)
                 break;
 
@@ -392,7 +393,7 @@ private:
             bool isOffset = false, isMove = false;
             if (std::regex_match(s, m, reBra) || std::regex_match(s, m, reJmpAbs)) {
                 offs_t target = std::stoul(m[1].str(), nullptr, 16);
-                if (target > 0 && target < buffer.size()) {
+                if (target > 0 && target < buffer_size) {
                     candidates.push_back(target);
                 }
                 break;
@@ -426,7 +427,7 @@ private:
                     unknown = true;
                     break;
                 }
-                if (target > 0 && target < buffer.size()) {
+                if (target > 0 && target < buffer_size) {
                     // TODO: `move` の場合にはデータ確定にしてしまう
                     candidates.push_back(target);
                 }
@@ -439,8 +440,8 @@ private:
 
             replaceLabel(s, current_pc);
 
-			if (std::regex_search(s, m, reStopMark))
-				break;
+            if (std::regex_search(s, m, reStopMark))
+                break;
 
             const auto customResult = customHandling(s, pc);
             if (customResult.first != pc) {
