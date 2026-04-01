@@ -142,6 +142,8 @@ Config loadConfig(const char* filename) {
 }
 
 class Disassembler {
+	static constexpr offs_t MIN_ADDRESS = 0x0400;
+
     std::vector<uint8_t>& buffer;
     std::vector<MemoryBlock> blocks;
     std::vector<offs_t> startAddresses;
@@ -233,7 +235,7 @@ public:
             labels[addr] = getAddressLabel(addr);
         for (size_t i = 0; i < size; i += 4) {
             offs_t target = read32BE(addr + i);
-            if (target > 0 && target < buffer.size()) {
+            if (target >= MIN_ADDRESS && target < buffer.size()) {
                 addStartAddress(target);
             }
         }
@@ -246,7 +248,7 @@ public:
         for (size_t i = 0; i < size; i += 2) {
             int16_t offset = (int16_t)read16BE(addr + i);
             offs_t target = (addr + offset) & 0xffffff;
-            if (target > 0 && target < buffer.size()) {
+            if (target >= MIN_ADDRESS && target < buffer.size()) {
                 addStartAddress(target);
             }
         }
@@ -362,7 +364,8 @@ private:
         std::regex reBsr(R"(bsr\s+\$([0-9a-fA-F]+))");
         std::regex reLeaAbs(R"(lea\s+\$([0-9a-fA-F]+)\.l,\s*([aA][0-7]))");
         std::regex reLeaRel(R"(lea\s+\(\$([0-9a-fA-F]+),\s*PC\),\s*([aA][0-7]))");
-        std::regex reMovea(R"(movea\.l\s+#\$([0-9a-fA-F]+)\,\s*([aA][0-7]))");
+        std::regex rePeaRel(R"(pea\s+\(\$([0-9a-fA-F]+),\s*PC\))");
+        std::regex reMovea(R"(movea?\.l\s+#\$([0-9a-fA-F]+)\,\s*([aA][0-7]|\(\-?\$[0-9a-fA-F]+,[aA][0-7]\)))");
 
         // 68020 modes
         std::regex reJmpInd(R"(jmp\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*\]?\))");
@@ -393,7 +396,7 @@ private:
             bool isOffset = false, isMove = false;
             if (std::regex_match(s, m, reBra) || std::regex_match(s, m, reJmpAbs)) {
                 offs_t target = std::stoul(m[1].str(), nullptr, 16);
-                if (target > 0 && target < buffer_size) {
+                if (target >= MIN_ADDRESS && target < buffer_size) {
                     candidates.push_back(target);
                 }
                 break;
@@ -410,6 +413,7 @@ private:
                        (k=1, std::regex_match(s, m, reBsr)) ||
                        (k=1, std::regex_match(s, m, reLeaAbs) && (isMove=true)) ||
                        (k=1, std::regex_match(s, m, reLeaRel) && (isMove=true)) ||
+                       (k=1, std::regex_match(s, m, rePeaRel) && (isMove=true)) ||
                        (k=1, std::regex_match(s, m, reMovea) && (isMove=true)) ||
                        (k=2, isOffset=true, std::regex_match(s, m, reJsrInd)) ||
                        (k=2, isOffset=true, std::regex_match(s, m, reLeaInd)) ||
@@ -428,7 +432,7 @@ private:
 	                    unknown = true;
     	                break;
 					}
-                } else if (target > 0 && target < buffer_size) {
+                } else if (target >= MIN_ADDRESS && target < buffer_size) {
                     // TODO: `move` の場合にはデータ確定にしてしまう
                     candidates.push_back(target);
                 }

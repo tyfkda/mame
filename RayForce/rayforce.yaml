@@ -23,6 +23,7 @@ equs:
   0x6245c0: DrawBufferPageB
   0xC00000: SOUND_RAM
   #
+  0x40159C: PaletteTransferBuf
   0x410000: TaskBufferTop
   0x413000: CurrentRunningTask
   0x413004: MainSpSave
@@ -115,11 +116,18 @@ labels:
   0x0029A8: paletRedTable2
   0x002A28: paletGreenTable2
   0x002AA8: paletBlueTable2
+  0x002B28: ClearTransferPalette
+  0x002B32: TransferPalette | パレット転送？\n`(-$6a64,A5)` == `$40159c`
+  0x002B58: transferPalette0
+  0x002BB4: transferPalette1
+  0x002B6C: transferPalette2
   0x003662: UpdateCoinA
   0x00369A: UpdateCoinB
   0x003742: CheckCreditIncrement
   0x003760: skipCreditIncrement
   0x003C28: TaitoSignature
+  0x00475A: DetectStartButtonPressed
+  0x0047BE: InitializeGameStart
   0x00559C: DisplayCreditLoop
   0x005996: WaitAMomentTask
   0x005B18: RegionChrTable
@@ -167,6 +175,7 @@ labels:
   0x00B9E0: TangentTable | 各2バイト、[0]=角度？、[1]=精度？
   0x001D56: Halt1
   0x003B8C: Halt2
+  0x0B551C: _L0B551C | $2710=10,000、$3e8=1,000、数値から文字列に変換？
   0x0D857C: TextChrPatternTable
   #
   0x0044D8: MainTaskStart
@@ -316,18 +325,19 @@ routines:
   0x020F82: UnknownTask118
 
 globals:
-  -0x5d06: HighScore
-  -0x5d16: Score1P
-  -0x5d12: Score2P
-  -0x5D8C: CoinInsertFlag
-  -0x5d9b: CreditNumberBak
-  -0x5d9c: CreditNumber
-  -0x5D78: CoinAInsertCount
-  -0x5D76: CoinBInsertCount
+  -0x7F5E: DisplayEnabled
+  -005DA4: PalettePointer
+  -0x5D9c: CreditNumber
+  -0x5D9b: CreditNumber+1
   -0x5D94: CreditCoinCount
   -0x5D92: CreditUpCount
-  -0x7f5e: DisplayEnabled
-  -0x5d51: DisplayPageNumber
+  -0x5D8C: CoinInsertFlag
+  -0x5D78: CoinAInsertCount
+  -0x5D76: CoinBInsertCount
+  -0x5D51: DisplayPageNumber
+  -0x5D16: Score1P
+  -0x5D12: Score2P
+  -0x5D06: HighScore
 
 jumpTable:
   0x000000: 0x80
@@ -398,6 +408,8 @@ jumpOffsetTable:
   0x061418: 0x08
   0x063476: 0x08
   0x0AB364: 0x08
+  # オフセットテーブルだけど、ジャンプじゃなくてデータ
+  0x026CB0: 0x08
 
 strings:
   0x001968: WorkRamErrorStr
@@ -495,6 +507,10 @@ datas:
   0x020414: 8
   0x02041E: 8
   0x020428: 10
+  0x026CB8: 0x12
+  0x026CC4: 0x08
+  0x026CCC: 0x08
+  0x026CD4: 0x04
   0x028BB6: 0x60
   0x028C16: 0x20
   0x02EE74: 2  # 不明
