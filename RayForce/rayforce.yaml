@@ -35,6 +35,9 @@ equs:
   0x404B1C: Player1_Target_Pos_X
   0x404B20: Player1_Target_Pos_Y
   0x404B38: Player1_Lockon_Count
+  0x405458: SpriteDrawingBuffer | スプライト/オブジェクト描画バッファ
+  0x40633e: LockonMarkerList | マーカー表示用リスト
+  0x40666a: LockonCandidateList | ロックオン候補リスト本体
   0x404C14: Player2_TCB_Base
   # TCB members (relative to A6 or A4)
   # 0x00: TCB_ID
@@ -175,6 +178,13 @@ labels:
   0x0272C6: PlayerUpdateStatusRoutine
   0x027316: PlayerSpeedTable
   0x0273BC: SpawnPlayerWeapon | ショット/レーザーの生成振り分け
+  0x025C58: PlayerStatusDispatcher | プレイヤーの状態に応じた関数呼び出し管理
+  0x02894C: SpriteBufferManager | 描画バッファの初期化・管理
+  0x028D88: InitializeGlobalLists | 各種リストバッファの一括初期化
+  0x02EC78: GenericListDrawRoutine | リストを走査して個別ハンドラを実行する中心処理
+  0x032748: LaserSpawnJumpTable | レーザー生成の分岐用ジャンプテーブル
+  0x032758: BuildLaserSpriteData | 標的情報を元に描画バッファへレーザーを展開
+  0x03F344: EnemyCommonPostProcess | 敵側からのロックオン判定・後処理入り口
   0x03967A: ObjectManagerTask | オブジェクト（敵・弾・サイト）の更新タスク
   0x03A342: CreateObjectRoutine | 汎用オブジェクト/敵生成ルーチン
   0x03A606: CreateSmallObjectRoutine | 敵弾/エフェクトなどの汎用生成
@@ -253,22 +263,22 @@ labels:
   0x00179E: Task01DummyStart
   0x005B1E: Task02TestModeStart
   0x0083EA: AdvertiseDemoTaskStart | 3:NOTICE〜アドバタイズデモ？
-  0x028D2E: Task04Start
-  0x00775E: DisplayUITaskStart | 5:スコア、クレジットなどのUI表示？\nゲーム中は他に一緒に6,9,10が実行される
-  0x025BDE: Task06Start
-  0x03967A: Task07Start
+  0x028D2E: GameSessionManagerTask | 4:ゲームセッション/エリアの初期化管理
+  0x00775E: DisplayUITaskStart | 5:スコア、クレジットなどのUI表示
+  0x025BDE: PlayerSystemManagerTask | 6:プレイヤーのライフサイクル・ロックオン管理
+  0x03967A: ObjectManagerTask | 7:オブジェクト（敵・弾・サイト）の更新タスク
   0x030122: Task08Start
-  0x012A78: Task09Start
-  0x025D8A: LockonManagerTask | ロックオン状態（標的座標・数）の管理タスク
+  0x012A78: StageManagerTask | 9:ステージ進行・スクロール制御
+  0x025D8A: LockonManagerTask | 10:ロックオン状態（標的座標・数）の管理タスク
   0x025DF0: UpdateLockonTargeting | 標的の座標追跡ルーチン
   0x025F2C: ProcessLockonInput | ボタン入力とロックオン発射判定
-  0x03A67C: Task11Start
-  0x03A72C: Task12Start
+  0x03A67C: StageEventSchedulerTask_A | 11:出現イベントスケジューラA
+  0x03A72C: StageEventSchedulerTask_B | 12:出現イベントスケジューラB
   0x0A3A42: Task13Start
   0x0A44F2: Task14Start
   0x0A4EAC: Task15Start
-  0x009000: PlayDemoTaskStart | 16:プレイデモ？
-  0x03A6D6: Task17Start
+  0x009000: PlayDemoTaskStart | 16:プレイデモタスク
+  0x03A6D6: StageEventSchedulerTask_C | 17:出現イベントスケジューラC
   0x0A77FA: Task18Start
   0x0126AA: Task19Start
   0x0A5ABC: Task20Start
@@ -279,6 +289,12 @@ routines:
   0x0B5194: StartGameSequenceTask
   0x0B5230: UpdateScoreDisplayTask
   0x0B5296: ClearPlayerStatusTask
+  0x025C58: PlayerStatusDispatcher
+  0x02894C: SpriteBufferManager
+  0x028D88: InitializeGlobalLists
+  0x02EC78: GenericListDrawRoutine
+  0x032758: BuildLaserSpriteData
+  0x03F344: EnemyCommonPostProcess
   0x013DBE: PlayerControlTask
   0x032446: LaserSpawnHandler
   0x02E458: TransformWorldToCameraPos
@@ -471,6 +487,33 @@ globals:
   -0x5CEE: AreaNumber | 1~7
   -0x5CEC: AreaNumberSelect | デバッグメニューでのエリア選択用？
   -0x473A: AttractTimer
+  -0x34ec: Player1_Lockon_Work_Base
+  -0x33ec: Player2_Lockon_Work_Base
+  -0x30c8: Player1_Shot_Count
+  -0x2920: Camera_Matrix_M00
+  -0x291e: Camera_Matrix_M01
+  -0x291c: Camera_Matrix_M02
+  -0x1cc8: LockonMarkerListPtr
+  -0x1cc4: LockonMarkerCount
+  -0x1a42: TargetList2Ptr
+  -0x1a3e: TargetList2Count
+  -0x199c: LockonCandidateListPtr
+  -0x1998: LockonCandidateCount
+  -0x1496: TargetList3Ptr
+  -0x34ec: Player1_Lockon_Work_Base
+  -0x33ec: Player2_Lockon_Work_Base
+  -0x30c8: Player1_Shot_Count
+  -0x2922: Camera_Cos_Theta?
+  -0x2920: Camera_Sin_Theta?
+  -0x291e: Camera_Rotation_Matrix_0
+  -0x291c: Camera_Rotation_Matrix_1
+  -0x1cc8: LockonMarkerListPtr
+  -0x1cc4: LockonMarkerCount
+  -0x1a42: TargetList2Ptr
+  -0x1a3e: TargetList2Count
+  -0x199c: LockonCandidateListPtr
+  -0x1998: LockonCandidateCount
+  -0x1496: TargetList3Ptr
   -0x32d8: Player1ShotBuf | ショット？要素数8、１サイズ0x20
   -0x31c8: Player2ShotBuf
 
