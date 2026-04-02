@@ -27,8 +27,35 @@ equs:
   0x410000: TaskBufferTop
   0x413000: CurrentRunningTask
   0x413004: MainSpSave
+  0x413C08: ObjectBufferTop | １サイズ0x180、最大0x34個、バッファボトム＝0x418A08
+  0x41C608: PlayerLaserBufferTop | １サイズ0x80、最大0x30個、バッファボトム＝0x41DE08
   #
   0x400012: Irq3Occurred
+  0x404B14: Player1_TCB_Base
+  0x404C14: Player2_TCB_Base
+  # TCB members (relative to A6 or A4)
+  0x00: TCB_ID
+  0x04: TCB_Next_Func
+  0x08: TCB_Pos_X
+  0x0c: TCB_Pos_Y
+  0x10: TCB_Pos_Z
+  0x18: TCB_Vel_X
+  0x1c: TCB_Vel_Y
+  0x20: TCB_Vel_Z
+  0x28: TCB_Flags
+  0x29: TCB_Active
+  0x30: TCB_Work_0
+  0x34: TCB_Work_1
+  0x36: TCB_Work_1_b0
+  0x37: TCB_Work_1_b1
+  0x38: TCB_Work_2
+  0x3c: TCB_Work_3
+  0x80: TCB_Lives_Remaining
+  0x82: TCB_Power_Level
+  0x88: TCB_Screen_Interpolation_X
+  0x98: TCB_Timer
+  0xb0: TCB_Angle
+  0xb2: TCB_Direction_Flip
 
 labels:
   0x000400: OnBoot
@@ -132,6 +159,21 @@ labels:
   0x00477A: PlayStartSfx
   0x004788: StartGameSequence
   0x0047BE: MainGameLoop | 実質的なメインゲーム進行管理
+  0x026BD6: PlayerShotRoutine
+  0x026CD8: PlayerTaskState_Init
+  0x026F28: PlayerTaskState_Main
+  0x027122: PlayerMoveRoutine
+  0x027166: Player_Apply_Movement
+  0x027178: Player_Limit_Movement_Range
+  0x027238: Player_Spawn_Laser_Subtask
+  0x02725C: Player_Spawn_Lockon_Subtask
+  0x02729A: PlayerLockonTask_Main
+  0x0272B0: PlayerLaserTask_Main
+  0x0272C6: PlayerUpdateStatusRoutine
+  0x027316: PlayerSpeedTable
+  0x0273BC: SpawnPlayerWeapon | ショット/レーザーの生成振り分け
+  0x03A342: CreateObjectTask | 汎用オブジェクト/敵生成ルーチン
+  0x03A606: SpawnSmallObject | 敵弾/エフェクトなどの汎用生成
   0x004B3C: DisplayContinueScreen
   0x0050EC: GameOverSequence | ゲームオーバー後のクリーンアップとタイトル戻り
   0x005834: InitializeStage
@@ -183,6 +225,14 @@ labels:
   0x00B9E0: TangentTable | 各2バイト、[0]=角度？、[1]=精度？
   0x001D56: Halt1
   0x003B8C: Halt2
+  0x03D4FA: AreaCaptionDataTable
+  0x03D50A: Area1CaptionData | AREA 1, RED POWER TO PIERCE THROUGH
+  0x03D546: Area2CaptionData | AREA 2, THE GRAVITY OF BLUE SIDE
+  0x03D57E: Area3CaptionData | AREA 3, THE PHANTASM OF SILVER
+  0x03D5B4: Area4CaptionData | AREA 4, THE FISSURE OF CONSCIOUSNESS
+  0x03D5F0: Area5CaptionData | AREA 5, TOWARD THE DARKNESS
+  0x03D624: Area6CaptionData | AREA 6, THE END OF DEEP LAYER
+  0x03D65A: Area7CaptionData | AREA 7, RELEASING INFINITELY
   0x0B551C: _L0B551C | $2710=10,000、$3e8=1,000、数値から文字列に変換？
   0x0D857C: TextChrPatternTable
   #
@@ -229,7 +279,7 @@ routines:
   0x0249D0: UnknownTask014
   0x024EAE: UnknownTask015
   0x025022: UnknownTask016
-  0x03D68E: PlayerWeaponManagerTask
+  0x03D68E: DisplayAreaCaptionTask | エリア開始時の、キャプション表示
   0x04CC72: UnknownTask018
   0x04CC7C: UnknownTask019
   0x052726: UnknownTask020
@@ -242,6 +292,36 @@ routines:
   0x0A856A: UnknownTask027
   0x0A9540: UnknownTask028
   0x0A95F6: UnknownTask029
+  #
+  0x0A105E: DataForTask11_00
+  0x0A108A: DataForTask11_01
+  0x0A10C4: DataForTask11_02
+  0x0A11A4: DataForTask11_03
+  0x0A11FA: DataForTask11_04
+  0x0A140E: DataForTask11_05
+  0x0A14C6: DataForTask11_06
+  0x0A161C: DataForTask11_07
+  0x0A1844: DataForTask11_08
+  0x0A19FA: DataForTask11_09
+  0x0A1B3E: DataForTask11_10
+  0x0A1D62: DataForTask11_11
+  0x0A20C4: DataForTask11_12
+  0x0A20D4: DataForTask11_13
+  0x0A22A4: DataForTask11_14
+  0x0A2634: DataForTask11_15
+  0x0A280E: DataForTask11_16
+  0x0A1306: DataForTask12_00
+  0x0A157E: DataForTask12_01
+  0x0A15B4: DataForTask12_02
+  0x0A19CE: DataForTask12_03
+  0x0A1FF6: DataForTask12_04
+  0x0A205E: DataForTask12_05
+  0x0A2698: DataForTask12_06
+  0x0A169C: DataForTask17_00
+  0x0A17FC: DataForTask17_01
+  0x0A2062: DataForTask17_02
+  0x0A27AA: DataForTask17_03
+  0x0A2936: DataForTask17_04
   #
   0x0090A4: UnknownTask030
   0x00949c: UnknownTask031
@@ -297,36 +377,6 @@ routines:
   0x09EB56: UnknownTask081
   0x09EB62: UnknownTask082
   0x09EB6E: UnknownTask083
-  0x0A105E: UnknownTask084
-  0x0A108A: UnknownTask085
-  0x0A10C4: UnknownTask086
-  0x0A11A4: UnknownTask087
-  0x0A11FA: UnknownTask088
-  0x0A1306: UnknownTask089
-  0x0A1306: UnknownTask090
-  0x0A140E: UnknownTask091
-  0x0A14C6: UnknownTask092
-  0x0A157E: UnknownTask093
-  0x0A15B4: UnknownTask094
-  0x0A161C: UnknownTask095
-  0x0A169C: UnknownTask096
-  0x0A17FC: UnknownTask097
-  0x0A19CE: UnknownTask098
-  0x0A1844: UnknownTask099
-  0x0A19FA: UnknownTask100
-  0x0A1FF6: UnknownTask101
-  0x0A1B3E: UnknownTask102
-  0x0A1D62: UnknownTask103
-  0x0A205E: UnknownTask104
-  0x0A2062: UnknownTask105
-  0x0A20C4: UnknownTask106
-  0x0A20D4: UnknownTask107
-  0x0A22A4: UnknownTask108
-  0x0A2634: UnknownTask109
-  0x0A2698: UnknownTask110
-  0x0A27AA: UnknownTask111
-  0x0A280E: UnknownTask112
-  0x0A2936: UnknownTask113
   #
   0x013E24: UnknownTask114
   0x014038: UnknownTask115
@@ -335,9 +385,44 @@ routines:
   0x020F82: UnknownTask118
 
 globals:
-  -0x7F5E: DisplayEnabled
+  -0x7F68: InputPort1P_Bak
   -0x7F67: InputPort1P
+  -0x7F66: InputPort2P_Bak
   -0x7F65: InputPort2P
+  -0x7F64: InputPort1P_Edge
+  -0x7F63: InputPort2P_Edge
+  -0x7F5E: DisplayEnabled
+  -0x7F58: Layer0_Scroll_Y | ハードウェアに設定する値？なのでXYが直感とは入れ替わっている
+  -0x7F54: Layer0_Scroll_X
+  -0x7F50: Layer1_Scroll_Y
+  -0x7F4C: Layer1_Scroll_X
+  -0x7F48: Layer2_Scroll_Y
+  -0x7F44: Layer2_Scroll_X
+  -0x7F40: Layer3_Scroll_Y
+  -0x7F3C: Layer3_Scroll_X
+  -0x7F38: Sprite_Scroll_Y?
+  -0x7F36: Sprite_Scroll_X?
+  -0x5D4E: Config_Player_Lives
+  -0x5D4D: Config_Player_Lives_2P
+  -0x5D42: Config_Difficulty
+  -0x5CFA: Player_Invincibility_Flag?
+  -0x5CDA: Debug_Menu_Cursor
+  -0x4740: Stage_Phase | 値的にはAreaNumberと同じに見える
+  -0x4732: Active_Enemy_Count
+  -0x3D20: Camera_Target_X | 0固定、ターゲットではなさげ
+  -0x3D1C: Camera_Target_Y | 0xB700固定、ボスで0x9700、ターゲットではなさげ
+  -0x34f0: Player_Active_Flags
+  -0x32ec: Player1_Respawn_Timer
+  -0x32ea: Player2_Respawn_Timer
+  -0x2968: World_Camera_X | 自機横移動と連動している
+  -0x2964: World_Camera_Y | 自動的に増えている
+  -0x2960: World_Camera_Z
+  -0x295C: Camera_Z_Scale
+  -0x2954: Stage_Scroll_Speed_Y
+  -0x2950: Stage_Scroll_Speed_X
+  -0x2948: Camera_Bak_X
+  -0x2944: Camera_Bak_Y
+  -0x2940: Camera_Bak_Z
   -005DA4: PalettePointer
   -0x5D9c: CreditNumber
   -0x5D9b: CreditNumber+1
@@ -365,6 +450,8 @@ globals:
   -0x5CEE: AreaNumber | 1~7
   -0x5CEC: AreaNumberSelect | デバッグメニューでのエリア選択用？
   -0x473A: AttractTimer
+  -0x32d8: Player1ShotBuf | ショット？要素数8、１サイズ0x20
+  -0x31c8: Player2ShotBuf
 
 jumpTable:
   0x000000: 0x80
@@ -437,6 +524,7 @@ jumpOffsetTable:
   0x0AB364: 0x08
   # オフセットテーブルだけど、ジャンプじゃなくてデータ
   0x026CB0: 0x08
+  0x03D4FA: 0x10
 
 strings:
   0x001968: WorkRamErrorStr
@@ -539,12 +627,23 @@ datas:
   0x026CC4: 0x08
   0x026CCC: 0x08
   0x026CD4: 0x04
+  0x027316: 0x80  # PlayerSpeedTable
+  0x027530: 0x0c
+  0x02753C: 0x0c
+  0x027548: 0x20
   0x028BB6: 0x60
   0x028C16: 0x20
   0x02EE74: 2  # 不明
   0x035050: 16  # 不明、乗算テーブル？
   0x03BEDA: 2  # 不明
   0x03CCB2: 2  # 不明
+  0x03D50A: 0x3c
+  0x03D546: 0x38
+  0x03D57E: 0x36
+  0x03D5B4: 0x3C
+  0x03D5F0: 0x34
+  0x03D624: 0x36
+  0x03D65A: 0x34
   0x03E026: 0x74
   0x03FE58: 0x10
   0x042D00: 2  # 不明
@@ -593,6 +692,35 @@ datas:
   0x0A4132: 2  # 不明
   0x0A4252: 2  # 不明
   0x0A6CCC: 2  # 不明
+  0x0A105E: 0x2c # DataForTask11_01
+  0x0A108A: 0x3a # DataForTask11_02
+  0x0A10C4: 0x136 # DataForTask11_03
+  0x0A11A4: 0x56 # DataForTask11_04
+  0x0A11FA: 0x10C # DataForTask11_05
+  0x0A140E: 0xB8 # DataForTask11_06
+  0x0A14C6: 0xB8 # DataForTask11_07
+  0x0A161C: 0x80 # DataForTask11_08
+  0x0A1844: 0x18A # DataForTask11_09
+  0x0A19FA: 0x144 # DataForTask11_10
+  0x0A1B3E: 0x224 # DataForTask11_11
+  0x0A1D62: 0x294 # DataForTask11_12
+  0x0A20C4: 0x10 # DataForTask11_13
+  0x0A20D4: 0x1D0 # DataForTask11_14
+  0x0A22A4: 0x390 # DataForTask11_15
+  0x0A2634: 0x64 # DataForTask11_16
+  0x0A280E: 0x118 # DataForTask11_17
+  0x0A1306: 0x108 # DataForTask12_00
+  0x0A157E: 0x36 # DataForTask12_01
+  0x0A15B4: 0x68 # DataForTask12_02
+  0x0A19CE: 0x2C # DataForTask12_03
+  0x0A1FF6: 0x34 # DataForTask12_04
+  0x0A205E: 0x04 # DataForTask12_05
+  0x0A2698: 0x112 # DataForTask12_06
+  0x0A169C: 0x160 # DataForTask17_00
+  0x0A17FC: 0x48 # DataForTask17_01
+  0x0A2062: 0x48 # DataForTask17_02
+  0x0A27AA: 0x2A # DataForTask17_03
+  0x0A2936: 0xC6 # DataForTask17_04
   0x0B2192: 16  # 0x2680 # 0xB4812 - 0xB2192
   0x0B4812: 2  # 不明
   0x0C3304: 16  # もっとでかそう
