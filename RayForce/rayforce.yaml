@@ -32,9 +32,12 @@ equs:
   #
   0x400012: Irq3Occurred
   0x404B14: Player1_TCB_Base
+  0x404B1C: Player1_Target_Pos_X
+  0x404B20: Player1_Target_Pos_Y
+  0x404B38: Player1_Lockon_Count
   0x404C14: Player2_TCB_Base
   # TCB members (relative to A6 or A4)
-  0x00: TCB_ID
+  # 0x00: TCB_ID
   0x04: TCB_Next_Func
   0x08: TCB_Pos_X
   0x0c: TCB_Pos_Y
@@ -167,14 +170,24 @@ labels:
   0x027178: Player_Limit_Movement_Range
   0x027238: Player_Spawn_Laser_Subtask
   0x02725C: Player_Spawn_Lockon_Subtask
-  0x02729A: PlayerLockonTask_Main
-  0x0272B0: PlayerLaserTask_Main
+  0x02729A: LockonLaserScriptData
+  0x0272B0: PlayerLaserScriptData
   0x0272C6: PlayerUpdateStatusRoutine
   0x027316: PlayerSpeedTable
   0x0273BC: SpawnPlayerWeapon | ショット/レーザーの生成振り分け
-  0x03A342: CreateObjectTask | 汎用オブジェクト/敵生成ルーチン
-  0x03A606: SpawnSmallObject | 敵弾/エフェクトなどの汎用生成
-  0x004B3C: DisplayContinueScreen
+  0x03967A: ObjectManagerTask | オブジェクト（敵・弾・サイト）の更新タスク
+  0x03A342: CreateObjectRoutine | 汎用オブジェクト/敵生成ルーチン
+  0x03A606: CreateSmallObjectRoutine | 敵弾/エフェクトなどの汎用生成
+  0x028686: LockonSightRoutine | ロックオンサイト（照準）のメイン処理
+  0x032446: LaserSpawnHandler | ターゲットリストからレーザーを生成するハンドラ
+  0x03247C: LaserSpawnHandler_Type2
+  0x032652: LaserSpawnHandler_Type3
+  0x02E458: TransformWorldToCameraPos | 世界座標からカメラ相対座標への変換
+  0x03C3A8: LockonLaserManagerRoutine | レーザー全体の生成・更新管理
+  0x03C664: InitializeLaserSegment | レーザー各節の初期化と標的セット
+  0x03C6EA: CalculateLaserHoming | レーザーの標的追従（ホーミング）計算本体
+  0x03C7D2: UpdateLaserTrajectory | 角度計算に基づく弾道更新
+  0x02CDC4: AddToLockonListRoutine | ロックオン候補リストへの追加処理
   0x0050EC: GameOverSequence | ゲームオーバー後のクリーンアップとタイトル戻り
   0x005834: InitializeStage
   0x007D70: PlayStartSfx_1P?
@@ -246,7 +259,9 @@ labels:
   0x03967A: Task07Start
   0x030122: Task08Start
   0x012A78: Task09Start
-  0x025D8A: Task10Start
+  0x025D8A: LockonManagerTask | ロックオン状態（標的座標・数）の管理タスク
+  0x025DF0: UpdateLockonTargeting | 標的の座標追跡ルーチン
+  0x025F2C: ProcessLockonInput | ボタン入力とロックオン発射判定
   0x03A67C: Task11Start
   0x03A72C: Task12Start
   0x0A3A42: Task13Start
@@ -265,6 +280,12 @@ routines:
   0x0B5230: UpdateScoreDisplayTask
   0x0B5296: ClearPlayerStatusTask
   0x013DBE: PlayerControlTask
+  0x032446: LaserSpawnHandler
+  0x02E458: TransformWorldToCameraPos
+  0x03C3EC: LockonLaserManagerLoop
+  0x02CDC4: AddToLockonListRoutine
+  0x03EEBA: EnemyCommonCoordinateUpdate
+  0x028686: LockonSightRoutine
   0x015C3A: UnknownTask003
   0x017654: UnknownTask004
   0x018B34: UnknownTask005
@@ -464,6 +485,8 @@ jumpTable:
   0x0130D4: 0x20
   0x024A94: 0x0c
   0x025D0E: 0x10
+  0x02890C: 0x40  # LockonSightFunctionTable
+  0x03C59C: 0x20  # LockonLaserSpeedTable
   0x02BCE4: 0x10
   0x02BEB6: 0x10
   0x02C004: 0x10
@@ -623,6 +646,9 @@ datas:
   0x020414: 8
   0x02041E: 8
   0x020428: 10
+  0x02729A: 0x16  # LockonLaserScriptData
+  0x0272B0: 0x1A  # PlayerLaserScriptData
+  0x03C56C: 0x30  # LockonLaserSegmentData
   0x026CB8: 0x12
   0x026CC4: 0x08
   0x026CCC: 0x08
