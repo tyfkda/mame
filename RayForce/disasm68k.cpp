@@ -102,10 +102,15 @@ Config loadConfig(const char* filename) {
             continue;
         }
 
-        if (section == "equs" || section == "labels" || section == "globals" || section == "routines" || section == "strings") {
+        if (section == "equs" || section == "labels" || section == "globals" || section == "routines" || section == "strings" || section == "comments") {
             if (std::regex_search(line, m, reMapEntry)) {
                 int32_t val32 = (int32_t)std::stoll(m[1].str(), nullptr, 0);
                 std::string entry = m[2].str();
+
+                if (section == "comments") {
+                    config.comments[val32] = entry;
+                    continue;
+                }
 
                 size_t sepPos = entry.find('|');
                 std::string name = (sepPos == std::string::npos) ? entry : entry.substr(0, sepPos);
@@ -142,7 +147,7 @@ Config loadConfig(const char* filename) {
 }
 
 class Disassembler {
-	static constexpr offs_t MIN_ADDRESS = 0x0400;
+    static constexpr offs_t MIN_ADDRESS = 0x0400;
 
     std::vector<uint8_t>& buffer;
     std::vector<MemoryBlock> blocks;
@@ -303,8 +308,11 @@ public:
         // blocks is already maintained in sorted order by start address
 
         FILE *ofp = stdout;
+        std::regex reNonLiteral(R"(\W)");
         if (equs.size() > 0) {
             for (const auto& [addr, name] : equs) {
+                if (std::regex_search(name, reNonLiteral))
+                    continue;
                 char buf[128];
                 snprintf(buf, sizeof(buf), "%s:  .equ $%06x", name.c_str(), addr);
                 auto itC = comments.find(addr);
@@ -315,7 +323,7 @@ public:
                         c.replace(pos, 2, " ");
                         pos += 1;
                     }
-                    fprintf(ofp, "%-40s; %s\n", buf, c.c_str());
+                    fprintf(ofp, "%-44s; %s\n", buf, c.c_str());
                 } else {
                     fprintf(ofp, "%s\n", buf);
                 }
@@ -324,6 +332,8 @@ public:
         }
         if (globals.size() > 0) {
             for (const auto& [disp, name] : globals) {
+                if (std::regex_search(name, reNonLiteral))
+                    continue;
                 char buf[128];
                 snprintf(buf, sizeof(buf), "%s:  .equ %s$%x", name.c_str(), (disp < 0) ? "-" : "", -disp);
                 auto itC = comments.find(static_cast<offs_t>(disp));
@@ -334,9 +344,9 @@ public:
                         c.replace(pos, 2, " ");
                         pos += 1;
                     }
-                    fprintf(ofp, "%-40s; RAM_MIDDLE%d, %s\n", buf, disp, c.c_str());
+                    fprintf(ofp, "%-44s; %s\n", buf, c.c_str());
                 } else {
-                    fprintf(ofp, "%-40s; RAM_MIDDLE%d\n", buf, disp);
+                    fprintf(ofp, "%s\n", buf);
                 }
             }
             fprintf(ofp, "\n");
@@ -354,29 +364,52 @@ private:
         return std::string(buf);
     }
 
-    void printCommentOnly(FILE* ofp, offs_t addr) {
+    void printCommentOnly(FILE* ofp, offs_t addr, bool hasLabel) {
         auto itC = comments.find(addr);
-        if (itC != comments.end()) {
-            std::string c = itC->second;
-            size_t pos = 0;
-            while ((pos = c.find("\\n", pos)) != std::string::npos) {
-                c.replace(pos, 2, "\n");
-                pos += 1;
+        if (itC == comments.end())
+            return;
+
+        std::string c = itC->second;
+        if (!hasLabel) {
+            if (c.find("\\n") == std::string::npos)
+                return;
+        }
+
+        size_t pos = 0;
+        while ((pos = c.find("\\n", pos)) != std::string::npos) {
+            c.replace(pos, 2, "\n");
+            pos += 1;
+        }
+        std::stringstream ss(c);
+        std::string line;
+        bool first = true;
+        const char* indent = hasLabel ? "" : "    ";
+        while (std::getline(ss, line)) {
+            if (first) {
+                first = false;
+                if (line.empty())
+                    continue;
             }
-            std::stringstream ss(c);
-            std::string line;
-            while (std::getline(ss, line)) {
-                fprintf(ofp, ";; %s\n", line.c_str());
-            }
+            fprintf(ofp, "%s;; %s\n", indent, line.c_str());
         }
     }
 
     void printLabelWithComment(FILE* ofp, offs_t addr) {
         auto itL = labels.find(addr);
-        if (itL == labels.end()) return;
+        bool labelExists = itL != labels.end();
+        printCommentOnly(ofp, addr, labelExists);
+        if (labelExists)
+            fprintf(ofp, "%s:\n", itL->second.c_str());
+    }
 
-        printCommentOnly(ofp, addr);
-        fprintf(ofp, "%s:\n", itL->second.c_str());
+    void printEndLineComment(FILE* ofp, offs_t addr) {
+        if (labels.find(addr) != labels.end())
+            return;
+
+        auto itC = comments.find(addr);
+        if (itC != comments.end() && itC->second.find("\\n") == std::string::npos) {
+            fprintf(ofp, " ; %s", itC->second.c_str());
+        }
     }
 
     void analyzeBlock(m68k_disassembler& dasm, disasm_data_buffer& opcodes, disasm_data_buffer& params, offs_t startAddress) {
@@ -430,9 +463,9 @@ private:
                     candidates.push_back(target);
                 }
                 break;
-            } else if (std::regex_match(s, m, reJmpRel)) {
+            } else if (std::regex_match(s, reJmpRel)) {
                 break;
-            } else if (std::regex_match(s, m, reJmpInd)) {
+            } else if (std::regex_match(s, reJmpInd)) {
                 // For jmp ([$disp, PC, ...]), the table is at current_pc + 2 + disp
                 // But we don't know the count. Just stop for now or maybe add a label.
                 break;
@@ -458,15 +491,15 @@ private:
                 // But Musashi might output absolute address if it's simple PC relative.
                 // For indirect, it outputs the displacement.
                 if ((target & 1) != 0) {
-                	if (!isMove) {
-	                    unknown = true;
-    	                break;
-					}
+                    if (!isMove) {
+                        unknown = true;
+                        break;
+                    }
                 } else if (target >= MIN_ADDRESS && target < buffer_size) {
                     // TODO: `move` の場合にはデータ確定にしてしまう
                     candidates.push_back(target);
                 }
-            } else if (std::regex_search(s, m, reIllegal)) {
+            } else if (std::regex_search(s, reIllegal)) {
                 unknown = true;
                 break;
             } else if (s == sRts || s == sRte) {
@@ -475,7 +508,7 @@ private:
 
             replaceLabel(s, current_pc);
 
-            if (std::regex_search(s, m, reStopMark))
+            if (std::regex_search(s, reStopMark))
                 break;
 
             const auto customResult = customHandling(s, pc);
@@ -541,6 +574,7 @@ private:
                         fprintf(ofp, " ");
                     fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));
                 }
+                printEndLineComment(ofp, pc);
                 fprintf(ofp, "\n");
             }
             fprintf(ofp, "\n");
@@ -562,6 +596,7 @@ private:
                         fprintf(ofp, " ");
                     fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));
                 }
+                printEndLineComment(ofp, pc);
                 fprintf(ofp, "\n");
             }
             fprintf(ofp, "\n");
@@ -634,6 +669,7 @@ private:
                     fprintf(ofp, " ");
                 fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));
             }
+            printEndLineComment(ofp, pc);
             fprintf(ofp, "\n");
             pc += bytes;
 
@@ -657,7 +693,7 @@ private:
         std::string a5Result;
         std::string::const_iterator searchStartA5(s.cbegin());
         if (std::regex_search(searchStartA5, s.cend(), m, reA5Rel)) {
-            while (std::regex_search(searchStartA5, s.cend(), m, reA5Rel)) {
+            do {
                 a5Result += std::string(searchStartA5, m[0].first);
                 bool isNegative = m[2].str() != "";
                 int32_t val = std::stoul(m[3].str(), nullptr, 16);
@@ -670,7 +706,7 @@ private:
                     a5Result += m[0].str();
                 }
                 searchStartA5 = m[0].second;
-            }
+            } while (std::regex_search(searchStartA5, s.cend(), m, reA5Rel));
             a5Result += std::string(searchStartA5, s.cend());
             s = a5Result;
         }

@@ -1,8 +1,8 @@
 # RayForce Disassembly Configuration
 
 equs:
-  0x0ffffb: DIP_CACHE_ENABLE
-  0x0ffffe: DIP_REGION
+  0x0ffffb: DIP_CACHE_ENABLE | 0=無効、1=有効
+  0x0ffffe: DIP_REGION | 1=日本、2=USA
   0x400000: RAM_TOP
   0x408000: RAM_MIDDLE
   0x41FFFC: STACK_BOTTOM
@@ -23,7 +23,7 @@ equs:
   0x6245c0: DrawBufferPageB
   0xC00000: SOUND_RAM
   #
-  0x40159C: PaletteTransferBuf
+  0x40159C: PaletteTransferBuf | [0.w]=種類？, [2.w]=パレット数, [4.w]=?, [6.w]=アライメント, [8~.l]=パレットデータ(32bit)
   0x410000: TaskBufferTop
   0x413000: CurrentRunningTask
   0x413004: MainSpSave
@@ -126,6 +126,7 @@ labels:
   0x001BF8: Interrupt10_1010_EMULATE
   0x001C32: Interrupt11_1111_EMULATE
   0x001C6C: PrintCpuStatus
+  0x001D56: Halt1
   0x001D58: PrintInlineString
   0x001D72: PrintString
   0x001E50: PrintHex2
@@ -155,54 +156,24 @@ labels:
   0x002B58: transferPalette0
   0x002BB4: transferPalette1
   0x002B6C: transferPalette2
+  0x002C50: PushPaletteTransfer? | In: D0.w=?, D1.w=パレット数, A0=パレットデータ(16bit)
+  0x002C74: PushPaletteTransferWithFade | In: D2.w=色の減算数
   0x003662: UpdateCoinA
   0x00369A: UpdateCoinB
-  0x003742: CheckCreditIncrement
-  0x003760: skipCreditIncrement
+  0x003742: IncrementCredit
   0x003C28: TaitoSignature
+  0x003B8C: Halt2
   0x00442C: StopBgm
+  0x004664: loopUntilStartButtonPressed | クレジット有、スタートボタン押下待ち
   0x00475A: DetectStartButtonPressed
-  0x00477A: PlayStartSfx
-  0x004788: StartGameSequence
-  0x0047BE: MainGameLoop | 実質的なメインゲーム進行管理
-  0x026BD6: PlayerShotRoutine
-  0x026CD8: PlayerTaskState_Init
-  0x026F28: PlayerTaskState_Main
-  0x027122: PlayerMoveRoutine
-  0x027166: Player_Apply_Movement
-  0x027178: Player_Limit_Movement_Range
-  0x027238: Player_Spawn_Laser_Subtask
-  0x02725C: Player_Spawn_Lockon_Subtask
-  0x02729A: LockonLaserScriptData
-  0x0272B0: PlayerLaserScriptData
-  0x0272C6: PlayerUpdateStatusRoutine
-  0x027316: PlayerSpeedTable
-  0x0273BC: SpawnPlayerWeapon | ショット/レーザーの生成振り分け
-  0x025C58: PlayerStatusDispatcher | プレイヤーの状態に応じた関数呼び出し管理
-  0x02894C: SpriteBufferManager | 描画バッファの初期化・管理
-  0x028D88: InitializeGlobalLists | 各種リストバッファの一括初期化
-  0x02EC78: GenericListDrawRoutine | リストを走査して個別ハンドラを実行する中心処理
-  0x032748: LaserSpawnJumpTable | レーザー生成の分岐用ジャンプテーブル
-  0x032758: BuildLaserSpriteData | 標的情報を元に描画バッファへレーザーを展開
-  0x03F344: EnemyCommonPostProcess | 敵側からのロックオン判定・後処理入り口
-  0x03967A: ObjectManagerTask | オブジェクト（敵・弾・サイト）の更新タスク
-  0x03A342: CreateObjectRoutine | 汎用オブジェクト/敵生成ルーチン
-  0x03A606: CreateSmallObjectRoutine | 敵弾/エフェクトなどの汎用生成
-  0x028686: LockonSightRoutine | ロックオンサイト（照準）のメイン処理
-  0x032446: LaserSpawnHandler | ターゲットリストからレーザーを生成するハンドラ
-  0x03247C: LaserSpawnHandler_Type2
-  0x032652: LaserSpawnHandler_Type3
-  0x02E458: TransformWorldToCameraPos | 世界座標からカメラ相対座標への変換
-  0x03C3A8: LockonLaserManagerRoutine | レーザー全体の生成・更新管理
-  0x03C664: InitializeLaserSegment | レーザー各節の初期化と標的セット
-  0x03C6EA: CalculateLaserHoming | レーザーの標的追従（ホーミング）計算本体
-  0x03C7D2: UpdateLaserTrajectory | 角度計算に基づく弾道更新
-  0x02CDC4: AddToLockonListRoutine | ロックオン候補リストへの追加処理
+  0x0047BE: MainGameStart | スタートボタンが押されていよいよゲーム開始
   0x0050EC: GameOverSequence | ゲームオーバー後のクリーンアップとタイトル戻り
   0x005834: InitializeStage
-  0x007D70: PlayStartSfx_1P?
+  0x0078FA: PrintPromoteInsertCoin | ゲーム中、スコア下にコイン投入・スタート押下を促す文字列表示
+  0x007D70: StartGame1P
+  0x007E3A: StartGame2P
   0x007E46: InitializeMainWork
-  0x00559C: DisplayCreditLoop
+  0x00559C: DisplayCreditLoop | クレジット表示しつつウェイト\nIn: D0.w=待ちフレーム数
   0x005996: WaitAMomentTask
   0x005B18: RegionChrTable
   0x005B1C: VersionMain
@@ -242,12 +213,40 @@ labels:
   0x00A3F6: GetSin1024
   0x00A454: GetCos1024
   0x00A46C: Sin256Table
-  0x0B2192: PaletteData
-  0x0B4812: PaletteDataEnd
   0x00A6C2: GetTangentSinCos? | In: (D0,D1)=元座標、(D2,D3)=目的座標\nOut: D0=主方向角度？,D1=精度？
   0x00B9E0: TangentTable | 各2バイト、[0]=角度？、[1]=精度？
-  0x001D56: Halt1
-  0x003B8C: Halt2
+  0x025C58: playerSystemManagerTaskLoop
+  0x026BD6: PlayerShotRoutine
+  0x026CD8: LockonTaskState_Init
+  0x026F28: LockonTaskState_Main
+  0x027122: PlayerMoveRoutine
+  0x027166: PlayerApplyMovement
+  0x027178: PlayerLimitMovementRange
+  0x027238: PlayerSpawnLaserSubtask
+  0x02729A: LockonLaserScriptData
+  0x0272B0: PlayerLaserScriptData
+  0x0272C6: PlayerUpdateStatusRoutine
+  0x027316: PlayerSpeedTable
+  0x027396: ClearPlayerShotBuf | 両プレイヤーのショットバッファをクリア
+  0x0273BC: SpawnPlayerShot | プレイヤーのショット生成\nIn: D0-D2, D3=プレイヤー番号01？\nOut: Z=生成できた？
+  0x028686: LockonSightRoutine | ロックオンサイト（照準）のメイン処理
+  0x02894C: ClearSpriteBuffer | 描画バッファの初期化
+  0x028D88: InitializeGlobalLists | 各種リストバッファの一括初期化
+  0x02CDC4: AddToLockonListRoutine | ロックオン候補リストへの追加処理
+  0x02E458: TransformWorldToCameraPos | 世界座標からカメラ相対座標への変換
+  0x02EC78: GenericListDrawRoutine | リストを走査して個別ハンドラを実行する中心処理
+  0x032446: LaserSpawnHandler | ターゲットリストからレーザーを生成するハンドラ
+  0x03247C: LaserSpawnHandler_Type2
+  0x032652: LaserSpawnHandler_Type3
+  0x032748: LaserSpawnJumpTable | レーザー生成の分岐用ジャンプテーブル
+  0x032758: BuildLaserSpriteData | 標的情報を元に描画バッファへレーザーを展開
+  0x03967A: ObjectManagerTask | オブジェクト（敵・弾・サイト）の更新タスク
+  0x03A342: CreateObjectRoutine | 汎用オブジェクト/敵生成ルーチン
+  0x03A606: CreateSmallObject | 敵弾/エフェクトなどの汎用生成\n[0]=D3.w, [8-19]=D0-D2.l, [$40]=D4.l
+  0x03C3A8: LockonLaserManagerRoutine | レーザー全体の生成・更新管理
+  0x03C3EC: LockonLaserManagerLoop
+  0x03C664: InitializeLaserSegment | レーザー各節の初期化と標的セット
+  0x03C7CC: UpdateLaserTrajectory | 角度計算に基づく弾道更新
   0x03D4FA: AreaCaptionDataTable
   0x03D50A: Area1CaptionData | AREA 1, RED POWER TO PIERCE THROUGH
   0x03D546: Area2CaptionData | AREA 2, THE GRAVITY OF BLUE SIDE
@@ -256,6 +255,9 @@ labels:
   0x03D5F0: Area5CaptionData | AREA 5, TOWARD THE DARKNESS
   0x03D624: Area6CaptionData | AREA 6, THE END OF DEEP LAYER
   0x03D65A: Area7CaptionData | AREA 7, RELEASING INFINITELY
+  0x03F344: EnemyCommonPostProcess | 敵側からのロックオン判定・後処理入り口
+  0x0B2192: PaletteData
+  0x0B4812: PaletteDataEnd
   0x0B551C: _L0B551C | $2710=10,000、$3e8=1,000、数値から文字列に変換？
   0x0D857C: TextChrPatternTable
   #
@@ -272,63 +274,17 @@ labels:
   0x025D8A: LockonManagerTask | 10:ロックオン状態（標的座標・数）の管理タスク
   0x025DF0: UpdateLockonTargeting | 標的の座標追跡ルーチン
   0x025F2C: ProcessLockonInput | ボタン入力とロックオン発射判定
-  0x03A67C: StageEventSchedulerTask_A | 11:出現イベントスケジューラA
-  0x03A72C: StageEventSchedulerTask_B | 12:出現イベントスケジューラB
+  0x03A67C: StageEventSchedulerTaskA | 11:出現イベントスケジューラA
+  0x03A72C: StageEventSchedulerTaskB | 12:出現イベントスケジューラB
   0x0A3A42: Task13Start
   0x0A44F2: Task14Start
   0x0A4EAC: Task15Start
   0x009000: PlayDemoTaskStart | 16:プレイデモタスク
-  0x03A6D6: StageEventSchedulerTask_C | 17:出現イベントスケジューラC
+  0x03A6D6: StageEventSchedulerTaskC | 17:出現イベントスケジューラC
   0x0A77FA: Task18Start
   0x0126AA: Task19Start
   0x0A5ABC: Task20Start
   0x0AB2CA: TitleScreenTaskStart | 21:タイトル画面？
-
-routines:
-  0x0055E2: MainSequenceTask
-  0x0B5194: StartGameSequenceTask
-  0x0B5230: UpdateScoreDisplayTask
-  0x0B5296: ClearPlayerStatusTask
-  0x025C58: PlayerStatusDispatcher
-  0x02894C: SpriteBufferManager
-  0x028D88: InitializeGlobalLists
-  0x02EC78: GenericListDrawRoutine
-  0x032758: BuildLaserSpriteData
-  0x03F344: EnemyCommonPostProcess
-  0x013DBE: PlayerControlTask
-  0x032446: LaserSpawnHandler
-  0x02E458: TransformWorldToCameraPos
-  0x03C3EC: LockonLaserManagerLoop
-  0x02CDC4: AddToLockonListRoutine
-  0x03EEBA: EnemyCommonCoordinateUpdate
-  0x028686: LockonSightRoutine
-  0x015C3A: UnknownTask003
-  0x017654: UnknownTask004
-  0x018B34: UnknownTask005
-  0x018B72: UnknownTask006
-  0x020F50: UnknownTask007
-  0x020FCA: UnknownTask008
-  0x02266A: UnknownTask009
-  0x023818: UnknownTask010
-  0x0238A2: UnknownTask011
-  0x023870: UnknownTask012
-  0x0238D4: UnknownTask013
-  0x0249D0: UnknownTask014
-  0x024EAE: UnknownTask015
-  0x025022: UnknownTask016
-  0x03D68E: DisplayAreaCaptionTask | エリア開始時の、キャプション表示
-  0x04CC72: UnknownTask018
-  0x04CC7C: UnknownTask019
-  0x052726: UnknownTask020
-  0x074230: UnknownTask021
-  0x0742A2: UnknownTask022
-  0x074EDC: UnknownTask023
-  0x084712: UnknownTask024
-  0x09EE28: UnknownTask025
-  0x0A86F4: UnknownTask026
-  0x0A856A: UnknownTask027
-  0x0A9540: UnknownTask028
-  0x0A95F6: UnknownTask029
   #
   0x0A105E: DataForTask11_00
   0x0A108A: DataForTask11_01
@@ -359,16 +315,63 @@ routines:
   0x0A2062: DataForTask17_02
   0x0A27AA: DataForTask17_03
   0x0A2936: DataForTask17_04
+
+routines:
+  0x0055E2: MainSequenceTask
+  0x013DBE: PlayerControlTask
+  0x015C3A: UnknownTask003
+  0x017654: UnknownTask004
+  0x018B34: UnknownTask005
+  0x018B72: UnknownTask006
+  0x020F50: UnknownTask007
+  0x020FCA: UnknownTask008
+  0x02266A: UnknownTask009
+  0x023818: UnknownTask010
+  0x0238A2: UnknownTask011
+  0x023870: UnknownTask012
+  0x0238D4: UnknownTask013
+  0x0249D0: UnknownTask014
+  0x024EAE: UnknownTask015
+  0x025022: UnknownTask016
+  0x028686: LockonSightRoutine
+  0x028D88: InitializeGlobalLists
+  0x02CDC4: AddToLockonListRoutine
+  0x02E458: TransformWorldToCameraPos
+  0x02EC78: GenericListDrawRoutine
+  0x032446: LaserSpawnHandler
+  0x032758: BuildLaserSpriteData
+  0x03D68E: DisplayAreaCaptionTask | エリア開始時の、キャプション表示
+  0x03EEBA: EnemyCommonCoordinateUpdate
+  0x03F344: EnemyCommonPostProcess
+  0x04CC72: UnknownTask018
+  0x04CC7C: UnknownTask019
+  0x052726: UnknownTask020
+  0x074230: UnknownTask021
+  0x0742A2: UnknownTask022
+  0x074EDC: UnknownTask023
+  0x084712: UnknownTask024
+  0x09EE28: UnknownTask025
+  0x0A856A: UnknownTask027
+  0x0A86F4: UnknownTask026
+  0x0A9540: UnknownTask028
+  0x0A95F6: UnknownTask029
+  0x0B5194: InitializeGameStart | [0.w]=開始プレイヤー番号(0or1), [2.w]=?
+  0x0B5230: UpdateScoreDisplayTask
+  0x0B5296: ClearPlayerStatusTask
   #
   0x0090A4: UnknownTask030
   0x00949c: UnknownTask031
   0x01036C: StageProgressionTask
   0x013D7A: UnknownTask033
   0x013D9E: UnknownTask034
+  0x013E24: UnknownTask114
+  0x014038: UnknownTask115
   0x01446E: UnknownTask035
   0x01464A: BackgroundScrollTask
   0x0146AE: UnknownTask037
+  0x015CA0: UnknownTask116
   0x0175C8: UnknownTask038
+  0x01768E: UnknownTask117
   0x017F48: UnknownTask039
   0x017FB8: UnknownTask040
   0x017EDE: UnknownTask041
@@ -390,6 +393,7 @@ routines:
   0x01CB7C: UnknownTask057
   0x01CBBA: UnknownTask058
   0x020394: UnknownTask059
+  0x020F82: UnknownTask118
   0x0212AC: UnknownTask060
   0x021A0E: UnknownTask061
   0x021BD0: UnknownTask062
@@ -414,53 +418,26 @@ routines:
   0x09EB56: UnknownTask081
   0x09EB62: UnknownTask082
   0x09EB6E: UnknownTask083
-  #
-  0x013E24: UnknownTask114
-  0x014038: UnknownTask115
-  0x015CA0: UnknownTask116
-  0x01768E: UnknownTask117
-  0x020F82: UnknownTask118
 
 globals:
-  -0x7F68: InputPort1P_Bak
-  -0x7F67: InputPort1P
-  -0x7F66: InputPort2P_Bak
+  -0x7F68: InputPort1POld
+  -0x7F67: InputPort1P | bit7=スタートボタン
+  -0x7F66: InputPort2POld
   -0x7F65: InputPort2P
-  -0x7F64: InputPort1P_Edge
-  -0x7F63: InputPort2P_Edge
+  -0x7F64: InputPort1PEdge
+  -0x7F63: InputPort2PEdge
   -0x7F5E: DisplayEnabled
-  -0x7F58: Layer0_Scroll_Y | ハードウェアに設定する値？なのでXYが直感とは入れ替わっている
-  -0x7F54: Layer0_Scroll_X
-  -0x7F50: Layer1_Scroll_Y
-  -0x7F4C: Layer1_Scroll_X
-  -0x7F48: Layer2_Scroll_Y
-  -0x7F44: Layer2_Scroll_X
-  -0x7F40: Layer3_Scroll_Y
-  -0x7F3C: Layer3_Scroll_X
-  -0x7F38: Sprite_Scroll_Y?
-  -0x7F36: Sprite_Scroll_X?
-  -0x5D4E: Config_Player_Lives
-  -0x5D4D: Config_Player_Lives_2P
-  -0x5D42: Config_Difficulty
-  -0x5CFA: Player_Invincibility_Flag?
-  -0x5CDA: Debug_Menu_Cursor
-  -0x4740: Stage_Phase | 値的にはAreaNumberと同じに見える
-  -0x4732: Active_Enemy_Count
-  -0x3D20: Camera_Target_X | 0固定、ターゲットではなさげ
-  -0x3D1C: Camera_Target_Y | 0xB700固定、ボスで0x9700、ターゲットではなさげ
-  -0x34f0: Player_Active_Flags
-  -0x32ec: Player1_Respawn_Timer
-  -0x32ea: Player2_Respawn_Timer
-  -0x2968: World_Camera_X | 自機横移動と連動している
-  -0x2964: World_Camera_Y | 自動的に増えている
-  -0x2960: World_Camera_Z
-  -0x295C: Camera_Z_Scale
-  -0x2954: Stage_Scroll_Speed_Y
-  -0x2950: Stage_Scroll_Speed_X
-  -0x2948: Camera_Bak_X
-  -0x2944: Camera_Bak_Y
-  -0x2940: Camera_Bak_Z
-  -005DA4: PalettePointer
+  -0x7F58: Layer0ScrollY | ハードウェアに設定する値？なのでXYが直感とは入れ替わっている
+  -0x7F54: Layer0ScrollX
+  -0x7F50: Layer1ScrollY
+  -0x7F4C: Layer1ScrollX
+  -0x7F48: Layer2ScrollY
+  -0x7F44: Layer2ScrollX
+  -0x7F40: Layer3ScrollY
+  -0x7F3C: Layer3ScrollX
+  -0x7F38: SpriteScrollY?
+  -0x7F36: SpriteScrollX?
+  -0x5DA4: PalettePointer
   -0x5D9c: CreditNumber
   -0x5D9b: CreditNumber+1
   -0x5D94: CreditCoinCount
@@ -468,54 +445,63 @@ globals:
   -0x5D8C: CoinInsertFlag
   -0x5D78: CoinAInsertCount
   -0x5D76: CoinBInsertCount
-  -0x5D77: CoinA_InsertBak
-  -0x5D75: CoinB_InsertBak
-  -0x5D54: ServiceSwitch
+  -0x5D77: CoinAInsertBak
+  -0x5D75: CoinBInsertBak
+  -0x5D54: TestModeFlag
   # -0x5D52: IsFreePlay | フリープレイではなさそう
   -0x5D51: DisplayPageNumber
-  -0x5D4C: IsGameOver | 常に1、IsGameOverではないっぽい
+  -0x5D4E: ConfigPlayerLives
+  -0x5D4D: ConfigPlayerLives2P
+  -0x5D4C: ContinueEnable
+  -0x5D42: ConfigDifficulty
   -0x5D1C: Advertising | 0=起動時、1=アドバタイズ実行中、-1=クレジット投入・ゲーム中。ゲームオーバーになった瞬間に1に変わる。
-  -0x5D1A: Is1PPlaying | プレイ中は`ffff`、死ぬと上位バイトが`0`にクリアされるが、下位はタイトルに戻るまで`ff`。
+  -0x5D1A: Is1PPlaying | 未プレイ`0`、プレイ中`ffff`、死ぬと上位バイトが`0`にクリアされるが、下位はタイトルに戻るまで`ff`、それによりコンティニューかどうかが判定可能
   -0x5D19: Is1PPlaying+1
   -0x5D18: Is2PPlaying
   -0x5D17: Is2PPlaying+1
   -0x5D16: Score1P | BCD
   -0x5D12: Score2P
-  -0x5D0E: HighScore1P_Internal
-  -0x5D0A: HighScore2P_Internal
+  -0x5D0E: HighScore1PInternal
+  -0x5D0A: HighScore2PInternal
   -0x5D06: HighScore
+  -0x5CFA: PlayerInvincibilityFlag?
   -0x5CEE: AreaNumber | 1~7
   -0x5CEC: AreaNumberSelect | デバッグメニューでのエリア選択用？
+  -0x5CDA: DebugMenuCursor
+  -0x4740: StagePhase | 値的にはAreaNumberと同じに見える
   -0x473A: AttractTimer
-  -0x34ec: Player1_Lockon_Work_Base
-  -0x33ec: Player2_Lockon_Work_Base
-  -0x30c8: Player1_Shot_Count
-  -0x2920: Camera_Matrix_M00
-  -0x291e: Camera_Matrix_M01
-  -0x291c: Camera_Matrix_M02
-  -0x1cc8: LockonMarkerListPtr
-  -0x1cc4: LockonMarkerCount
-  -0x1a42: TargetList2Ptr
-  -0x1a3e: TargetList2Count
-  -0x199c: LockonCandidateListPtr
-  -0x1998: LockonCandidateCount
-  -0x1496: TargetList3Ptr
-  -0x34ec: Player1_Lockon_Work_Base
-  -0x33ec: Player2_Lockon_Work_Base
-  -0x30c8: Player1_Shot_Count
-  -0x2922: Camera_Cos_Theta?
-  -0x2920: Camera_Sin_Theta?
-  -0x291e: Camera_Rotation_Matrix_0
-  -0x291c: Camera_Rotation_Matrix_1
-  -0x1cc8: LockonMarkerListPtr
-  -0x1cc4: LockonMarkerCount
-  -0x1a42: TargetList2Ptr
-  -0x1a3e: TargetList2Count
-  -0x199c: LockonCandidateListPtr
-  -0x1998: LockonCandidateCount
-  -0x1496: TargetList3Ptr
+  -0x4732: ActiveEnemyCount
+  -0x3D20: CameraTargetX | 0固定、ターゲットではなさげ
+  -0x3D1C: CameraTargetY | 0xB700固定、ボスで0x9700、ターゲットではなさげ
+  -0x34f0: PlayerActiveFlags | bit0=プレイヤー1、bit1=プレイヤー2
+  -0x32ec: Player1InvincibleCounter | 無敵カウンタ：正=無敵中
+  -0x32ea: Player2InvincibleCounter
+  -0x34ec: Player1LockonWorkBase
+  -0x33ec: Player2LockonWorkBase
   -0x32d8: Player1ShotBuf | ショット？要素数8、１サイズ0x20
   -0x31c8: Player2ShotBuf
+  -0x30c8: Player1ShotCount
+  -0x30c6: Player2ShotCount
+  -0x2968: WorldCameraX | 自機横移動と連動している
+  -0x2964: WorldCameraY | 自動的に増えている
+  -0x2960: WorldCameraZ
+  -0x295C: CameraZScale
+  -0x2954: StageScrollSpeedY
+  -0x2950: StageScrollSpeedX
+  -0x2948: CameraBakX
+  -0x2944: CameraBakY
+  -0x2940: CameraBakZ
+  -0x2922: CameraMatrixM00
+  -0x2920: CameraMatrixM01
+  -0x291e: CameraMatrixM02
+  -0x291c: CameraMatrixM03
+  -0x1cc8: LockonMarkerListPtr
+  -0x1cc4: LockonMarkerCount
+  -0x1a42: TargetList2Ptr
+  -0x1a3e: TargetList2Count
+  -0x199c: LockonCandidateListPtr
+  -0x1998: LockonCandidateCount
+  -0x1496: TargetList3Ptr
 
 jumpTable:
   0x000000: 0x80
@@ -529,7 +515,6 @@ jumpTable:
   0x024A94: 0x0c
   0x025D0E: 0x10
   0x02890C: 0x40  # LockonSightFunctionTable
-  0x03C59C: 0x20  # LockonLaserSpeedTable
   0x02BCE4: 0x10
   0x02BEB6: 0x10
   0x02C004: 0x10
@@ -623,12 +608,12 @@ strings:
   0x007143: VolumeStr
   0x00714E: BalanceStr
   0x007159: ExitStr
-  0x007B4C:
-  0x007B59:
-  0x007B66:
-  0x007B73:
-  0x007B80:
-  0x007B8D:
+  0x007B4C: Space12Str
+  0x007B59: _PushStr
+  0x007B66: _StartButtonStr
+  0x007B73: InsertCoinStr
+  0x007B80: InsertCoinsStr
+  0x007B8D: InsertCoinRStr
   0x0268B6: _Laser_Str
   # 未解析領域だけど、文字列
   0x0089AF: NoticeStr
@@ -659,6 +644,8 @@ datas:
   0x001E90: 0x10
   0x00251A: 0x10
   0x0025C2: 0x9C
+  0x026E84: 0x0c
+  0x026E9C: 0x0c
   0x0029A8: 0x80
   0x002A28: 0x80
   0x002AA8: 0x80
@@ -689,22 +676,28 @@ datas:
   0x020414: 8
   0x02041E: 8
   0x020428: 10
-  0x02729A: 0x16  # LockonLaserScriptData
-  0x0272B0: 0x1A  # PlayerLaserScriptData
-  0x03C56C: 0x30  # LockonLaserSegmentData
+  0x026A98: 0x08
+  0x026AA0: 0x08
   0x026CB8: 0x12
   0x026CC4: 0x08
   0x026CCC: 0x08
   0x026CD4: 0x04
+  0x02729A: 0x16  # LockonLaserScriptData
+  0x0272B0: 0x16  # PlayerLaserScriptData
   0x027316: 0x80  # PlayerSpeedTable
+  0x0274C4: 0x60
+  0x027524: 0x0c
   0x027530: 0x0c
   0x02753C: 0x0c
   0x027548: 0x20
   0x028BB6: 0x60
   0x028C16: 0x20
+  0x02897C: 0x0c  # パレットデータ？
   0x02EE74: 2  # 不明
   0x035050: 16  # 不明、乗算テーブル？
   0x03BEDA: 2  # 不明
+  0x03C56C: 0x30  # LockonLaserSegmentData
+  0x03C59C: 0x20  # LockonLaserSpeedTable
   0x03CCB2: 2  # 不明
   0x03D50A: 0x3c
   0x03D546: 0x38
@@ -811,3 +804,7 @@ datas:
   0x00335A: 0x04
   0x0B2794: 0x1E
   0x0B2834: 0x1E
+
+comments:
+  0x026C3A: ここで`($4, A4)`に実行アドレスを設定している
+  0x03C6E0: \nレーザーの標的追従（ホーミング）計算本体？
