@@ -28,7 +28,9 @@ equs:
   0x413000: CurrentRunningTask
   0x413004: MainSpSave
   0x413C08: ObjectBufferTop | １サイズ0x180、最大0x34個、バッファボトム＝0x418A08
-  0x41C608: PlayerLaserBufferTop | １サイズ0x80、最大0x30個、バッファボトム＝0x41DE08
+  0x419A08: LargeObjectBufferTop | １サイズ0x200、最大0x10個、バッファボトム＝0x41BA08\n[0.w]=タイプ(0=空き), [4.l]=実行アドレス, [34.w]=ウェイト数
+  0x41BA08: SmallObject1BufferTop | １サイズ0x80、最大0x18個、バッファボトム＝0x41C608
+  0x41C608: SmallObject2BufferTop | １サイズ0x80、最大0x30個、バッファボトム＝0x41DE08
   #
   0x400012: Irq3Occurred
   0x404B14: Player1_TCB_Base
@@ -86,6 +88,7 @@ labels:
   0x000ED4: TransferDrawBuffer
   0x000EF0: copyTileScrollRegister
   0x000F54: FetchCoinInsert
+  0x000FE0: UpdateInputPort
   # 0x0139F8: SpawnStageTasks
   0x0014A6: RunAllTask
   0x0014B6: runAllTaskLoop
@@ -168,7 +171,7 @@ labels:
   0x00475A: DetectStartButtonPressed
   0x0047BE: MainGameStart | スタートボタンが押されていよいよゲーム開始
   0x0050EC: GameOverSequence | ゲームオーバー後のクリーンアップとタイトル戻り
-  0x005834: InitializeStage
+  0x005834: _L005834 | InitializeStageと名付けられたけど、そうではなさそう
   0x0078FA: PrintPromoteInsertCoin | ゲーム中、スコア下にコイン投入・スタート押下を促す文字列表示
   0x007D70: StartGame1P
   0x007E3A: StartGame2P
@@ -216,19 +219,26 @@ labels:
   0x00A6C2: GetTangentSinCos? | In: (D0,D1)=元座標、(D2,D3)=目的座標\nOut: D0=主方向角度？,D1=精度？
   0x00B9E0: TangentTable | 各2バイト、[0]=角度？、[1]=精度？
   0x025C58: playerSystemManagerTaskLoop
-  0x026BD6: PlayerShotRoutine
-  0x026CD8: LockonTaskState_Init
-  0x026F28: LockonTaskState_Main
-  0x027122: PlayerMoveRoutine
-  0x027166: PlayerApplyMovement
-  0x027178: PlayerLimitMovementRange
+  0x026BD6: FirePlayerShot | プレイヤーのショットを撃つ
+  0x026BFA: InitializePlayer1WorkBase
+  0x026C0C: InitializePlayer2WorkBase
+  0x026CD8: PlayerTaskState_Start
+  0x026DB2: playerTaskState_Main1
+  0x026DDE: playerTaskState_Main2
+  0x026F28: playerTaskState_Main3
+  0x027122: MovePlayer
+  0x027166: applyPlayerMoveX
+  0x0271A0: applyPlayerMoveY
   0x027238: PlayerSpawnLaserSubtask
   0x02729A: LockonLaserScriptData
   0x0272B0: PlayerLaserScriptData
   0x0272C6: PlayerUpdateStatusRoutine
   0x027316: PlayerSpeedTable
   0x027396: ClearPlayerShotBuf | 両プレイヤーのショットバッファをクリア
-  0x0273BC: SpawnPlayerShot | プレイヤーのショット生成\nIn: D0-D2, D3=プレイヤー番号01？\nOut: Z=生成できた？
+  0x0273BC: SpawnPlayerShot | プレイヤーのショット生成\nIn: D0,D1=プレイヤー座標, D2=ショット力, D3=プレイヤー番号(0or1)\nOut: Z=生成できた？
+  0x027400: doSpawnPlayerShot | D6=ショットインデックス
+  0x0274C4: playerShotDataTable | 各0x10バイト
+  0x027530: playerShotSeTable
   0x028686: LockonSightRoutine | ロックオンサイト（照準）のメイン処理
   0x02894C: ClearSpriteBuffer | 描画バッファの初期化
   0x028D88: InitializeGlobalLists | 各種リストバッファの一括初期化
@@ -240,9 +250,14 @@ labels:
   0x032652: LaserSpawnHandler_Type3
   0x032748: LaserSpawnJumpTable | レーザー生成の分岐用ジャンプテーブル
   0x032758: BuildLaserSpriteData | 標的情報を元に描画バッファへレーザーを展開
+  0x03904C: ObjectStartAddressTable
+  0x039214: LargeObjectStartAddressTable
+  0x0394B4: SmallObject2StartAddressTable
   0x03967A: ObjectManagerTask | オブジェクト（敵・弾・サイト）の更新タスク
   0x03A342: CreateObjectRoutine | 汎用オブジェクト/敵生成ルーチン
-  0x03A606: CreateSmallObject | 敵弾/エフェクトなどの汎用生成\n[0]=D3.w, [8-19]=D0-D2.l, [$40]=D4.l
+  0x03A4A4: CreateLargeObject
+  0x03A590: CreateSmallObject1
+  0x03A606: CreateSmallObject2 | 敵弾/エフェクトなどの汎用生成\n[0]=D3.w, [8-19]=D0-D2.l, [$40]=D4.l
   0x03C3A8: LockonLaserManagerRoutine | レーザー全体の生成・更新管理
   0x03C3EC: LockonLaserManagerLoop
   0x03C664: InitializeLaserSegment | レーザー各節の初期化と標的セット
@@ -258,12 +273,14 @@ labels:
   0x03F344: EnemyCommonPostProcess | 敵側からのロックオン判定・後処理入り口
   0x0B2192: PaletteData
   0x0B4812: PaletteDataEnd
-  0x0B551C: _L0B551C | $2710=10,000、$3e8=1,000、数値から文字列に変換？
+  0x0B5498: EnqueueInt2Str | 与えられた数値を文字列化して、キューに追加？\nIn: [0.l]=数値, [4.w]=桁数/2?
+  0x0B551C: Int2Str | $2710=10,000、$3e8=1,000、数値から文字列に変換？\nIn: [0.l]=数値, [4.l]=出力先, [6.w]=パディング, [8.w]=桁数?
+  0x0B551C: PlaySe? | [0.w]=SE番号?
   0x0D857C: TextChrPatternTable
   #
   0x0044D8: MainTaskStart
-  0x00179E: Task01DummyStart
-  0x005B1E: Task02TestModeStart
+  0x00179E: DummyTaskStart
+  0x005B1E: TestModeTaskStart
   0x0083EA: AdvertiseDemoTaskStart | 3:NOTICE〜アドバタイズデモ？
   0x028D2E: GameSessionManagerTask | 4:ゲームセッション/エリアの初期化管理
   0x00775E: DisplayUITaskStart | 5:スコア、クレジットなどのUI表示
@@ -271,8 +288,8 @@ labels:
   0x03967A: ObjectManagerTask | 7:オブジェクト（敵・弾・サイト）の更新タスク
   0x030122: Task08Start
   0x012A78: StageManagerTask | 9:ステージ進行・スクロール制御
-  0x025D8A: LockonManagerTask | 10:ロックオン状態（標的座標・数）の管理タスク
-  0x025DF0: UpdateLockonTargeting | 標的の座標追跡ルーチン
+  0x025D8A: PlayerManagerTask | 10:プレイヤーの管理タスク
+  0x025DF0: LimitPlayerPositionX | プレイヤー座標を制限内に収める。Xだけ、Yは？\n$40~$4F, $50~5F, $70~7Fはヒット矩形？
   0x025F2C: ProcessLockonInput | ボタン入力とロックオン発射判定
   0x03A67C: StageEventSchedulerTaskA | 11:出現イベントスケジューラA
   0x03A72C: StageEventSchedulerTaskB | 12:出現イベントスケジューラB
@@ -317,8 +334,8 @@ labels:
   0x0A2936: DataForTask17_04
 
 routines:
-  0x0055E2: MainSequenceTask
-  0x013DBE: PlayerControlTask
+  0x0055E2: UnknownTask001
+  0x013DBE: UnknownTask002
   0x015C3A: UnknownTask003
   0x017654: UnknownTask004
   0x018B34: UnknownTask005
@@ -355,7 +372,7 @@ routines:
   0x0A86F4: UnknownTask026
   0x0A9540: UnknownTask028
   0x0A95F6: UnknownTask029
-  0x0B5194: InitializeGameStart | [0.w]=開始プレイヤー番号(0or1), [2.w]=?
+  0x0B5194: _L0B5194 | [0.w]=開始プレイヤー番号(0or1), [2.w]=?
   0x0B5230: UpdateScoreDisplayTask
   0x0B5296: ClearPlayerStatusTask
   #
@@ -421,7 +438,7 @@ routines:
 
 globals:
   -0x7F68: InputPort1POld
-  -0x7F67: InputPort1P | bit7=スタートボタン
+  -0x7F67: InputPort1P | 0がオン? bit7=スタートボタン, bit4=ショット, bit3=右, bit2=左, bit1=上, bit0=下
   -0x7F66: InputPort2POld
   -0x7F65: InputPort2P
   -0x7F64: InputPort1PEdge
@@ -464,7 +481,7 @@ globals:
   -0x5D0E: HighScore1PInternal
   -0x5D0A: HighScore2PInternal
   -0x5D06: HighScore
-  -0x5CFA: PlayerInvincibilityFlag?
+  -0x5CFA: PlayerNoMove | 0=可動, 負=不動
   -0x5CEE: AreaNumber | 1~7
   -0x5CEC: AreaNumberSelect | デバッグメニューでのエリア選択用？
   -0x5CDA: DebugMenuCursor
@@ -473,15 +490,17 @@ globals:
   -0x4732: ActiveEnemyCount
   -0x3D20: CameraTargetX | 0固定、ターゲットではなさげ
   -0x3D1C: CameraTargetY | 0xB700固定、ボスで0x9700、ターゲットではなさげ
+  -0x3d10: PlayerMinX
+  -0x3d0C: PlayerMaxX
   -0x34f0: PlayerActiveFlags | bit0=プレイヤー1、bit1=プレイヤー2
   -0x32ec: Player1InvincibleCounter | 無敵カウンタ：正=無敵中
   -0x32ea: Player2InvincibleCounter
-  -0x34ec: Player1LockonWorkBase
-  -0x33ec: Player2LockonWorkBase
-  -0x32d8: Player1ShotBuf | ショット？要素数8、１サイズ0x20
+  -0x34ec: Player1WorkBase | ワークサイズ0x100 [0.w]=プレイヤー番号(0or1), [4.l]=実行アドレス, [8.l, 0c.l]=XY(中心が0), [18.l, 1c.l]=移動速度\n[82.b]=ショット力(0~5), [83.b]=赤三角数(0~2)
+  -0x33ec: Player2WorkBase
+  -0x32d8: Player1ShotBuf | ショット？要素数8、１サイズ0x20。[0.w]=インデックス*2（負=未使用）,[4.w]=ショット力, [6.w]=パレット?, [8.l]=X, [c.l]=Y,
   -0x31c8: Player2ShotBuf
-  -0x30c8: Player1ShotCount
-  -0x30c6: Player2ShotCount
+  -0x30c8: Player1ShotCounter | ショットごとにインクリメントされる
+  -0x30c6: Player2ShotCounter
   -0x2968: WorldCameraX | 自機横移動と連動している
   -0x2964: WorldCameraY | 自動的に増えている
   -0x2960: WorldCameraZ
@@ -548,7 +567,7 @@ jumpTable:
   0x0AA1CC: 0x3C
   #
   0x026AA8: 0x40  # ジャンプテーブルじゃなくて、データテーブルっぽい
-  0x027C7C: 0x10
+  0x027C78: 0x14
   #
   0x03904C: 0x1C8  # 謎のでかいテーブル？
   0x039214: 0x1C0
@@ -569,13 +588,14 @@ jumpOffsetTable:
   0x00B3F2: 0x100
   0x00B5EE: 0x100
   0x00B804: 0x100
+  0x026CB0: 0x08
+  0x03D4FA: 0x10
   0x04DACC: 0x10
   0x061418: 0x08
   0x063476: 0x08
   0x0AB364: 0x08
-  # オフセットテーブルだけど、ジャンプじゃなくてデータ
-  0x026CB0: 0x08
-  0x03D4FA: 0x10
+  0x0B568E: 0x0a
+  0x0B580A: 0x0a
 
 strings:
   0x001968: WorkRamErrorStr
@@ -646,6 +666,7 @@ datas:
   0x0025C2: 0x9C
   0x026E84: 0x0c
   0x026E9C: 0x0c
+  0x027C68: 0x10
   0x0029A8: 0x80
   0x002A28: 0x80
   0x002AA8: 0x80
@@ -678,10 +699,12 @@ datas:
   0x020428: 10
   0x026A98: 0x08
   0x026AA0: 0x08
-  0x026CB8: 0x12
+  0x026CB8: 0x0c
   0x026CC4: 0x08
   0x026CCC: 0x08
   0x026CD4: 0x04
+  0x02704C: 0x18
+  0x027064: 0x18
   0x02729A: 0x16  # LockonLaserScriptData
   0x0272B0: 0x16  # PlayerLaserScriptData
   0x027316: 0x80  # PlayerSpeedTable
@@ -721,6 +744,7 @@ datas:
   0x054598: 2  # 不明
   0x05B22C: 2  # 不明
   0x05F6A6: 2  # 不明
+  0x05FA2C: 0x20
   0x0619E6: 2  # 不明
   0x06361E: 2  # 不明
   0x067C4C: 2  # 不明
@@ -807,4 +831,9 @@ datas:
 
 comments:
   0x026C3A: ここで`($4, A4)`に実行アドレスを設定している
+  0x027152: X移動速度
+  0x02716E: Y移動速度
+  0x039786: \nLargeObject実行、元はマクロか知らないがこんな処理をunrollされても見辛いだけである
+  0x039EEE: \nSmallObject1実行
+  0x03A044: \nSmallObject2実行
   0x03C6E0: \nレーザーの標的追従（ホーミング）計算本体？

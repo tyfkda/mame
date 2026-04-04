@@ -1451,7 +1451,7 @@ void taito_f3_state::draw_sprites(const rectangle &cliprect)
 
 /******************************************************************************/
 // #define DRAW_SPRITES_RECT  1
-#define DRAW_TASK_LIST  1
+// #define DRAW_TASK_LIST  1
 
 static void draw_rectangle(bitmap_rgb32 &bitmap, const rectangle &cliprect, int x1, int y1, int x2, int y2, u32 color)
 {
@@ -1584,7 +1584,7 @@ static void draw_char(bitmap_rgb32 &bitmap, const rectangle &cliprect, int x, in
     }
 }
 
-static void draw_string(bitmap_rgb32 &bitmap, const rectangle &cliprect, int x, int y, const char *str, u32 color)
+static void draw_string(bitmap_rgb32 &bitmap, const rectangle &cliprect, int x, int y, const char *str, u32 color=0xffffffff)
 {
     while (*str) {
         draw_char(bitmap, cliprect, x, y, *str++, color);
@@ -1651,13 +1651,29 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
                 u32 pc = space.read_dword_unaligned(sp + 60); // registers (D0-D7, A0-A6) take 60 bytes on stack
                 char buf[64];
                 snprintf(buf, sizeof(buf), "%2d: ID:%2d PC:%6X", i, id, pc);
-                draw_string(bitmap, cliprect, 0, i * 8, buf, 0xffffffff);
+                draw_string(bitmap, cliprect, 0, i * 8, buf);
             }
         }
-    };
+    }
 #else
     (void)draw_string;
 #endif
+
+    {
+        address_space &space = m_maincpu->space(AS_PROGRAM);
+        u32 pc = space.read_dword_unaligned(0x408000-0x34ec + 4);
+        char buf[64];
+        snprintf(buf, sizeof(buf), "P1 run: %8X", pc);
+        draw_string(bitmap, cliprect, 50, 250+0*8, buf);
+        u32 x = space.read_dword_unaligned(0x408000-0x34ec + 8);
+        u32 y = space.read_dword_unaligned(0x408000-0x34ec + 12);
+        snprintf(buf, sizeof(buf), "(%8X, %8X):%2X", x, y);
+        draw_string(bitmap, cliprect, 50, 250+1*8, buf);
+        u32 vx = space.read_dword_unaligned(0x408000-0x34ec + 0x18);
+        u32 vy = space.read_dword_unaligned(0x408000-0x34ec + 0x1c);
+        snprintf(buf, sizeof(buf), "(%8X, %8X)", vx, vy);
+        draw_string(bitmap, cliprect, 50, 250+2*8, buf);
+    }
 
     return 0;
 }

@@ -151,7 +151,7 @@ class Disassembler {
 
     std::vector<uint8_t>& buffer;
     std::vector<MemoryBlock> blocks;
-    std::vector<offs_t> startAddresses;
+    std::set<offs_t> startAddresses;
     std::unordered_map<offs_t, std::string> labels;
     std::unordered_map<offs_t, std::string> comments;
     std::map<offs_t, std::string> equs;
@@ -206,7 +206,7 @@ public:
         if ((addr & 1) != 0) {
             fprintf(stderr, "addStartAddress: $%06x is odd\n", addr);
         }
-        startAddresses.push_back(addr);
+        startAddresses.insert(addr);
     }
 
     void setEqus(const std::unordered_map<offs_t, std::string>& labels_) {
@@ -293,8 +293,9 @@ public:
         std::vector<offs_t> processedStarts;
 
         while (!startAddresses.empty()) {
-            offs_t pc = startAddresses.back();
-            startAddresses.pop_back();
+            auto it = startAddresses.begin();
+            offs_t pc = *it;
+            startAddresses.erase(it);
             if (pc >= buffer.size() || pc < 0)
                 continue;
             if (labels.find(pc) == labels.end())
@@ -442,7 +443,7 @@ private:
         std::regex reStopMark(R"(\b(SuicideTask)\b)");
 
         bool unknown = false;
-        std::vector<offs_t> candidates;
+        std::set<offs_t> candidates;
         size_t buffer_size = buffer.size();
         while (pc < buffer_size) {
             if (isContained(pc) && pc != startAddress)
@@ -460,7 +461,7 @@ private:
             if (std::regex_match(s, m, reBra) || std::regex_match(s, m, reJmpAbs)) {
                 offs_t target = std::stoul(m[1].str(), nullptr, 16);
                 if (target >= MIN_ADDRESS && target < buffer_size) {
-                    candidates.push_back(target);
+                    candidates.insert(target);
                 }
                 break;
             } else if (std::regex_match(s, reJmpRel)) {
@@ -497,7 +498,7 @@ private:
                     }
                 } else if (target >= MIN_ADDRESS && target < buffer_size) {
                     // TODO: `move` の場合にはデータ確定にしてしまう
-                    candidates.push_back(target);
+                    candidates.insert(target);
                 }
             } else if (std::regex_search(s, reIllegal)) {
                 unknown = true;
