@@ -47,3 +47,6 @@ taito_f3_v.cpp: screen_update
 ハードウェア構成はF3ボードと呼ばれるもので、CPUはモトローラの68020です。
 
 @RayForce/disasm68k.cpp は68020バイナリコードの逆アセンブラで、@RayForce/rayforce.asm はバイナリを逆アセンブルした内容です。
+
+プログラムはRAMの中間`RAM_MIDDLE`を`A5`レジスタに常に保持して、グローバル変数は`A5`レジスタ相対でアクセスするような仕組みで作られています。
+1Pプレイヤー用のワークエリアは `A5` 相対の `Player1WorkBase` で、そのアドレスを `lea     (Player1WorkBase,A5), A4` と `A4` レジスタに保持してアクセスしているようです。
