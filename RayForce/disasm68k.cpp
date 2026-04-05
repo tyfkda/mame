@@ -136,10 +136,35 @@ Config loadConfig(const char* filename) {
         } else if (section == "jumpTable" || section == "jumpOffsetTable" || section == "datas") {
             if (std::regex_search(line, m, reMapEntry)) {
                 offs_t addr = (offs_t)std::stoll(m[1].str(), nullptr, 0);
-                size_t val = (size_t)std::stoll(m[2].str(), nullptr, 0);
+                std::string entry = m[2].str();
+                
+                size_t pipePos = entry.find('|');
+                std::string valAndName = (pipePos == std::string::npos) ? entry : entry.substr(0, pipePos);
+                std::string comment = (pipePos == std::string::npos) ? "" : entry.substr(pipePos + 1);
+
+                size_t sepPos = valAndName.find(',');
+                std::string valStr = (sepPos == std::string::npos) ? valAndName : valAndName.substr(0, sepPos);
+                std::string name = (sepPos == std::string::npos) ? "" : valAndName.substr(sepPos + 1);
+
+                auto trim = [](std::string& s) {
+                    s.erase(s.begin(), std::find_if(s.begin(), s.end(), [](unsigned char ch) { return !std::isspace(ch); }));
+                    s.erase(std::find_if(s.rbegin(), s.rend(), [](unsigned char ch) { return !std::isspace(ch); }).base(), s.end());
+                };
+                trim(valStr);
+                trim(name);
+                trim(comment);
+
+                size_t val = (size_t)std::stoll(valStr, nullptr, 0);
                 if (section == "jumpTable") config.jumpTable[addr] = val;
                 else if (section == "jumpOffsetTable") config.jumpOffsetTable[addr] = val;
                 else config.datas[addr] = val;
+
+                if (!name.empty()) {
+                    config.labels[addr] = name;
+                }
+                if (!comment.empty()) {
+                    config.comments[addr] = comment;
+                }
             }
         }
     }
