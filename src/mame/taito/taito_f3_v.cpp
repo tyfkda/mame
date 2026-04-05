@@ -1661,18 +1661,44 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
 
     {
         address_space &space = m_maincpu->space(AS_PROGRAM);
-        u32 pc = space.read_dword_unaligned(0x408000-0x34ec + 4);
+        const u32 ram_middle = 0x408000;
+        const u32 p1_base = ram_middle - 0x34ec;
+
+        u32 pc = space.read_dword_unaligned(p1_base + 4);
         char buf[64];
         snprintf(buf, sizeof(buf), "P1 run: %8X", pc);
         draw_string(bitmap, cliprect, 50, 250+0*8, buf);
-        u32 x = space.read_dword_unaligned(0x408000-0x34ec + 8);
-        u32 y = space.read_dword_unaligned(0x408000-0x34ec + 12);
-        snprintf(buf, sizeof(buf), "(%8X, %8X):%2X", x, y);
+
+        s32 x = (s32)space.read_dword_unaligned(p1_base + 8);
+        s32 y = (s32)space.read_dword_unaligned(p1_base + 12);
+        snprintf(buf, sizeof(buf), "(%8X, %8X)", x, y);
         draw_string(bitmap, cliprect, 50, 250+1*8, buf);
-        u32 vx = space.read_dword_unaligned(0x408000-0x34ec + 0x18);
-        u32 vy = space.read_dword_unaligned(0x408000-0x34ec + 0x1c);
-        snprintf(buf, sizeof(buf), "(%8X, %8X)", vx, vy);
+
+        s32 wx = (s32)space.read_dword_unaligned(ram_middle - 0x2968);
+        s32 wy = (s32)space.read_dword_unaligned(ram_middle - 0x2964);
+        snprintf(buf, sizeof(buf), "W:(%8X, %8X)", wx, wy);
         draw_string(bitmap, cliprect, 50, 250+2*8, buf);
+
+        // Calculate screen coordinates based on logical to physical mapping
+        // rel_x is camera-relative, rel_y is already screen-relative in RayForce's logic
+        // $02CC44: PushObjectToDrawList
+        int rel_x = (x - wx) >> 8;
+        int rel_y = -y >> 8;
+
+        // スプライトラグを考慮して、2フレーム前の座標を描画させるようバッファに貯める
+        static int queue[2 * 2];
+        static int qindex;
+        int relo_x = queue[qindex + 0], relo_y = queue[qindex + 1];
+        queue[qindex + 0] = rel_x;
+        queue[qindex + 1] = rel_y;
+        qindex = (qindex + 2) % (int)(sizeof(queue) / sizeof(*queue));
+
+        // Map to MAME screen pixels (bitmap.pix(row, col))
+        // Based on draw_char: dx = 254 - (x_input), dy = 46 + (y_input)
+        // RayForce's logical center is 0. Screen center is roughly x=120, y=160
+        int draw_y = 254 - (114 + relo_x) +2;
+        int draw_x = 46 + (160 + relo_y);
+        draw_rectangle(bitmap, cliprect, draw_x - 15, draw_y - 15, draw_x + 16, draw_y + 16, 0xffff0000);
     }
 
     return 0;
