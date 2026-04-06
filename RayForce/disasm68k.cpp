@@ -57,6 +57,12 @@ enum class BlockKind {
     UNKONWN,
 };
 
+static std::string getAddressLabel(offs_t address) {
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "_L%06X", address);
+    return std::string(buf);
+}
+
 struct MemoryBlock {
     BlockKind kind;
     offs_t start;
@@ -137,7 +143,7 @@ Config loadConfig(const char* filename) {
             if (std::regex_search(line, m, reMapEntry)) {
                 offs_t addr = (offs_t)std::stoll(m[1].str(), nullptr, 0);
                 std::string entry = m[2].str();
-                
+
                 size_t pipePos = entry.find('|');
                 std::string valAndName = (pipePos == std::string::npos) ? entry : entry.substr(0, pipePos);
                 std::string comment = (pipePos == std::string::npos) ? "" : entry.substr(pipePos + 1);
@@ -159,9 +165,9 @@ Config loadConfig(const char* filename) {
                 else if (section == "jumpOffsetTable") config.jumpOffsetTable[addr] = val;
                 else config.datas[addr] = val;
 
-                if (!name.empty()) {
-                    config.labels[addr] = name;
-                }
+                if (name.empty())
+                    name = getAddressLabel(addr);
+                config.labels[addr] = name;
                 if (!comment.empty()) {
                     config.comments[addr] = comment;
                 }
@@ -240,7 +246,12 @@ public:
     }
 
     void setLabels(const std::unordered_map<offs_t, std::string>& labels_) {
-        labels.insert(labels_.begin(), labels_.end());
+        for (const auto& [addr, name] : labels_) {
+            if (name.empty())
+                labels[addr] = getAddressLabel(addr);
+            else
+                labels[addr] = name;
+        }
     }
 
     void setComments(const std::unordered_map<offs_t, std::string>& comments_) {
@@ -384,12 +395,6 @@ public:
     }
 
 private:
-    static std::string getAddressLabel(offs_t address) {
-        char buf[16];
-        std::snprintf(buf, sizeof(buf), "_L%06X", address);
-        return std::string(buf);
-    }
-
     void printCommentOnly(FILE* ofp, offs_t addr, bool hasLabel) {
         auto itC = comments.find(addr);
         if (itC == comments.end())
@@ -460,7 +465,7 @@ private:
         std::regex reJmpInd(R"(jmp\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*\]?\))");
         std::regex reJsrInd(R"(jsr\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*\]?\))");
         std::regex reLeaInd(R"(lea\s+\((\-?)\$?([0-9a-fA-F]+),PC.*,\s*([aA][0-7]))");
-        std::regex reMoveInd(R"(move\.[lwb]\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*)");
+        std::regex reMoveInd(R"(movea?\.[lwb]\s+\(\[?(\-?)\$([0-9a-fA-F]+),PC.*)");
 
         std::string sRts = "rts", sRte = "rte";
         std::regex reIllegal(R"(\b; (ILLEGAL|opcode [01]+)\b)");

@@ -1453,7 +1453,7 @@ void taito_f3_state::draw_sprites(const rectangle &cliprect)
 // #define DRAW_SPRITES_RECT  1
 // #define DRAW_TASK_LIST  1
 
-static void draw_rectangle(bitmap_rgb32 &bitmap, const rectangle &cliprect, int x1, int y1, int x2, int y2, u32 color)
+static void draw_rectangle(bitmap_rgb32 &bitmap, const rectangle &cliprect, int x1, int y1, int x2, int y2, u32 color = 0xffffffff)
 {
     for (int i = x1; i <= x2; i++) {
         if (cliprect.contains(i, y1)) bitmap.pix(y1, i) = color;
@@ -1611,7 +1611,7 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
             int x1 = dx8 >> 8;
             int x2 = (dx8 + 15 * spr->scale_x) >> 8;
 
-            draw_rectangle(bitmap, cliprect, x1, y1, x2, y2, 0xffffffff);
+            draw_rectangle(bitmap, cliprect, x1, y1, x2, y2);
         }
     };
 #else
@@ -1635,12 +1635,16 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
         get_sprite_info();
     }
 
+    address_space &space = m_maincpu->space(AS_PROGRAM);
+    const u32 ram_middle = 0x408000;
+    const u32 p1_base = ram_middle - 0x34ec;
+    char buf[64];
+
 #ifdef DRAW_TASK_LIST
     {
         const u32 TaskBufferTop = 0x410000;
         const u32 TaskSize = 0x200;
         const int MaxTasks = 24;
-        address_space &space = m_maincpu->space(AS_PROGRAM);
 
         for (int i = 0; i < MaxTasks; i++) {
             u32 addr = TaskBufferTop + i * TaskSize;
@@ -1649,7 +1653,6 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
                 u16 id = space.read_word(addr + 6);
                 u32 sp = space.read_dword_unaligned(addr + 2);
                 u32 pc = space.read_dword_unaligned(sp + 60); // registers (D0-D7, A0-A6) take 60 bytes on stack
-                char buf[64];
                 snprintf(buf, sizeof(buf), "%2d: ID:%2d PC:%6X", i, id, pc);
                 draw_string(bitmap, cliprect, 0, i * 8, buf);
             }
@@ -1659,32 +1662,14 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
     (void)draw_string;
 #endif
 
-    {
-        address_space &space = m_maincpu->space(AS_PROGRAM);
-        const u32 ram_middle = 0x408000;
-        const u32 p1_base = ram_middle - 0x34ec;
+    s32 wx = space.read_dword_unaligned(ram_middle - 0x2968);
+    s32 wy = space.read_dword_unaligned(ram_middle - 0x2964);
+    s32 wz = space.read_dword_unaligned(ram_middle - 0x2960);
 
-        u32 pc = space.read_dword_unaligned(p1_base + 4);
-        char buf[64];
-        snprintf(buf, sizeof(buf), "P1 run: %8X", pc);
-        draw_string(bitmap, cliprect, 50, 250+0*8, buf);
-
-        // Logical coordinates (24.8 fixed point)
-        s32 x = (s32)space.read_dword_unaligned(p1_base + 8);
-        s32 y = (s32)space.read_dword_unaligned(p1_base + 12);
-        s32 z = (s32)space.read_dword_unaligned(p1_base + 16);
-        snprintf(buf, sizeof(buf), "P(%8X, %8X, %6X)", x, y, z&0xffffff);
-        draw_string(bitmap, cliprect, 50, 250+1*8, buf);
-
-        s32 wx = (s32)space.read_dword_unaligned(ram_middle - 0x2968);
-        s32 wy = (s32)space.read_dword_unaligned(ram_middle - 0x2964);
-        s32 wz = (s32)space.read_dword_unaligned(ram_middle - 0x2960);
-        snprintf(buf, sizeof(buf), "W(%8X, %8X, %6X)", wx, wy, wz&0xffffff);
-        draw_string(bitmap, cliprect, 50, 250+2*8, buf);
-
+    auto calc2Dpos = [&](s32 x, s32 y, s32 z)-> std::tuple<int, int, int> {
         // Perspective scaling based on Z (dz).
         // Based on assembly observed: div = (dz >> 8) + 0x100
-        s32 div = ((z - wz) >> 8) + 0x100;
+        s32 div = (z >> 8) + 0x100;
         if (div <= 0) div = 1;
 
         // Apply scale: center-relative distance decreases as div increases
@@ -1692,8 +1677,59 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
         int rel_x = (((x - wx    ) << 8) / div) >> 8;
         int rel_y = (((y /*- wy*/) << 8) / div) >> 8;
 
-        snprintf(buf, sizeof(buf), "div:%04X Rel:(%d, %d)", div, rel_x, rel_y);
-        draw_string(bitmap, cliprect, 50, 250+3*8, buf);
+        return std::make_tuple(rel_x, rel_y, div);
+    };
+
+    {
+        int ypos = 32 - 8;
+        s32 lockcnt = space.read_word(p1_base + 0x8c);
+        s32 maxcnt = space.read_word(p1_base + 0x8e);
+        s32 freecnt = space.read_word(ram_middle - 0x3428);
+        snprintf(buf, sizeof(buf), "lock=%d/%d, %d", lockcnt, maxcnt, freecnt);
+        draw_string(bitmap, cliprect, 0, ypos += 8, buf);
+
+        const u32 LaserBuffer = ram_middle + 0x4600;
+        const u32 Size = 0x1c0;
+        const int Max = 8;
+        const u32 LockonLaserMain = 0x030C9E;
+        for (int i = 0; i < Max; i++) {
+            u32 addr = LaserBuffer + i * Size;
+            u32 pc = space.read_dword_unaligned(addr);
+            if (pc != LockonLaserMain)
+                continue;
+            s32 x = space.read_dword_unaligned(addr + 8);
+            s32 y = space.read_dword_unaligned(addr + 12);
+            s32 z = space.read_dword_unaligned(addr + 16);
+            // snprintf(buf, sizeof(buf), "%6X (%6X,%6X,%8X)", pc, x&0xffffff, y&0xffffff, z);
+            // draw_string(bitmap, cliprect, 0, ypos + i * 8 + 8, buf);
+
+            if ((s16)space.read_word(addr + 0x1a) < 0) {
+                auto [rel_x, rel_y, _] = calc2Dpos(x, y, z);
+                int draw_y = 254 - (114 + rel_x) +2;
+                int draw_x = 46 + (160 - rel_y);
+                draw_rectangle(bitmap, cliprect, draw_x - 4, draw_y - 4, draw_x + 4, draw_y + 4, 0xffff00ff);
+            }
+        }
+    }
+
+    {
+        int ypos = 250 - 8;
+
+        u32 pc = space.read_dword_unaligned(p1_base + 4);
+        snprintf(buf, sizeof(buf), "P1 run: %8X", pc);
+        draw_string(bitmap, cliprect, 50, ypos += 8, buf);
+
+        // Logical coordinates (24.8 fixed point)
+        s32 x = space.read_dword_unaligned(p1_base + 8);
+        s32 y = space.read_dword_unaligned(p1_base + 12);
+        s32 z = space.read_dword_unaligned(p1_base + 16);
+        snprintf(buf, sizeof(buf), "P(%8X, %8X, %6X)", x, y, z&0xffffff);
+        draw_string(bitmap, cliprect, 50, ypos += 8, buf);
+
+        snprintf(buf, sizeof(buf), "W(%8X, %8X, %6X)", wx, wy, wz&0xffffff);
+        draw_string(bitmap, cliprect, 50, ypos += 8, buf);
+
+        auto [rel_x, rel_y, div] = calc2Dpos(x, y, z);
 
         // スプライトラグを考慮して、2フレーム前の座標を描画させるようバッファに貯める
         static int queue[3 * 2];
@@ -1716,4 +1752,3 @@ u32 taito_f3_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, c
 
     return 0;
 }
-
