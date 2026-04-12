@@ -15,6 +15,8 @@
 #include "m68kmusashi.h"
 #include "m68kdasm.h"
 
+// #define DUMP_BINARY  1
+
 class disasm_data_buffer : public util::disasm_interface::data_buffer {
     uint8_t* memory;
 
@@ -167,7 +169,8 @@ Config loadConfig(const char* filename) {
 
                 if (name.empty())
                     name = getAddressLabel(addr);
-                config.labels[addr] = name;
+                if (val > 0)
+                    config.labels[addr] = name;
                 if (!comment.empty()) {
                     config.comments[addr] = comment;
                 }
@@ -332,19 +335,29 @@ public:
             auto it = startAddresses.begin();
             offs_t pc = *it;
             startAddresses.erase(it);
-            if (pc >= buffer.size() || pc < 0)
+            if (pc >= buffer.size() || pc < 0 || (pc & 1) != 0)
                 continue;
-            if (labels.find(pc) == labels.end())
+            auto block = isContained(pc);
+            if (labels.find(pc) == labels.end()) {
+                if (block != nullptr && block->end == block->start)
+                    continue;
                 labels[pc] = getAddressLabel(pc);
-            if (isContained(pc))
+            }
+            if (block != nullptr)
                 continue;
 
             analyzeBlock(dasm, opcodes, params, pc);
         }
 
         // blocks is already maintained in sorted order by start address
+    }
 
-        FILE *ofp = stdout;
+    void output(FILE* ofp) {
+        m68k_disassembler dasm(m68k_disassembler::TYPE_68020);
+        disasm_data_buffer opcodes(&buffer[0]);
+        std::unique_ptr<uint8_t[]> params_buffer(new uint8_t[16]);
+        disasm_data_buffer params(params_buffer.get());
+
         std::regex reNonLiteral(R"(\W)");
         if (equs.size() > 0) {
             for (const auto& [addr, name] : equs) {
@@ -354,13 +367,13 @@ public:
                 snprintf(buf, sizeof(buf), "%s:  .equ $%06x", name.c_str(), addr);
                 auto itC = comments.find(addr);
                 if (itC != comments.end()) {
-                    std::string c = itC->second;
-                    size_t pos = 0;
-                    while ((pos = c.find("\\n", pos)) != std::string::npos) {
-                        c.replace(pos, 2, " ");
-                        pos += 1;
+                    const std::string& c = itC->second;
+                    if (c.find("\\n") != std::string::npos) {
+                        printMultilineComment(ofp, c, "");
+                        fprintf(ofp, "%s\n", buf);
+                    } else {
+                        fprintf(ofp, "%-44s; %s\n", buf, c.c_str());
                     }
-                    fprintf(ofp, "%-44s; %s\n", buf, c.c_str());
                 } else {
                     fprintf(ofp, "%s\n", buf);
                 }
@@ -372,16 +385,16 @@ public:
                 if (std::regex_search(name, reNonLiteral))
                     continue;
                 char buf[128];
-                snprintf(buf, sizeof(buf), "%s:  .equ %s$%x", name.c_str(), (disp < 0) ? "-" : "", -disp);
+                snprintf(buf, sizeof(buf), "%s:  .equ %s$%x", name.c_str(), disp < 0 ? "-" : "", disp < 0 ? -disp : disp);
                 auto itC = comments.find(static_cast<offs_t>(disp));
                 if (itC != comments.end()) {
-                    std::string c = itC->second;
-                    size_t pos = 0;
-                    while ((pos = c.find("\\n", pos)) != std::string::npos) {
-                        c.replace(pos, 2, " ");
-                        pos += 1;
+                    const std::string& c = itC->second;
+                    if (c.find("\\n") != std::string::npos) {
+                        printMultilineComment(ofp, c, "");
+                        fprintf(ofp, "%s\n", buf);
+                    } else {
+                        fprintf(ofp, "%-44s; %s\n", buf, c.c_str());
                     }
-                    fprintf(ofp, "%-44s; %s\n", buf, c.c_str());
                 } else {
                     fprintf(ofp, "%s\n", buf);
                 }
@@ -395,17 +408,8 @@ public:
     }
 
 private:
-    void printCommentOnly(FILE* ofp, offs_t addr, bool hasLabel) {
-        auto itC = comments.find(addr);
-        if (itC == comments.end())
-            return;
-
-        std::string c = itC->second;
-        if (!hasLabel) {
-            if (c.find("\\n") == std::string::npos)
-                return;
-        }
-
+    void printMultilineComment(FILE* ofp, const std::string& comment, const char* indent) {
+        std::string c = comment;
         size_t pos = 0;
         while ((pos = c.find("\\n", pos)) != std::string::npos) {
             c.replace(pos, 2, "\n");
@@ -413,24 +417,53 @@ private:
         }
         std::stringstream ss(c);
         std::string line;
-        bool first = true;
-        const char* indent = hasLabel ? "" : "    ";
+        enum { First, Second, Other } state = First;
         while (std::getline(ss, line)) {
-            if (first) {
-                first = false;
+            switch (state) {
+            case First:
+                state = Second;
                 if (line.empty())
                     continue;
+                // Fallthrough
+            case Second:
+                if (line.empty()) {
+                    fprintf(ofp, "\n");  // 空行出力
+                    continue;
+                }
+                state = Other;
+                // Fallthrough
+            default:
+                fprintf(ofp, "%s;; %s\n", indent, line.c_str());
             }
-            fprintf(ofp, "%s;; %s\n", indent, line.c_str());
         }
+    }
+
+    void printCommentOnly(FILE* ofp, offs_t addr, bool hasLabel) {
+        auto itC = comments.find(addr);
+        if (itC == comments.end())
+            return;
+
+        const std::string& c = itC->second;
+        if (!hasLabel) {
+            if (c.find("\\n") == std::string::npos)
+                return;
+        }
+
+        printMultilineComment(ofp, c, hasLabel ? "" : "    ");
     }
 
     void printLabelWithComment(FILE* ofp, offs_t addr) {
         auto itL = labels.find(addr);
         bool labelExists = itL != labels.end();
         printCommentOnly(ofp, addr, labelExists);
-        if (labelExists)
-            fprintf(ofp, "%s:\n", itL->second.c_str());
+        if (labelExists) {
+#ifndef DUMP_BINARY
+            if (itL->second != getAddressLabel(addr))
+                fprintf(ofp, "%s:        ;; $%06X\n", itL->second.c_str(), addr);
+            else
+#endif
+                fprintf(ofp, "%s:\n", itL->second.c_str());
+        }
     }
 
     void printEndLineComment(FILE* ofp, offs_t addr) {
@@ -575,16 +608,17 @@ private:
         blocks.push_back(newBlock);
     }
 
-    bool isContained(offs_t address) {
+    MemoryBlock* isContained(offs_t address) {
         auto it = std::upper_bound(blocks.begin(), blocks.end(), address, [](offs_t val, const MemoryBlock& b) {
             return val < b.start;
         });
 
         if (it != blocks.begin()) {
-            if (address < std::prev(it)->end)
-                return true;
+            auto target = std::prev(it);
+            if (address < target->end || (address == target->start && target->end == target->start))
+                return &(*target);
         }
-        return false;
+        return nullptr;
     }
 
     void dumpBlock(FILE* ofp, const MemoryBlock& block, m68k_disassembler& dasm, disasm_data_buffer& opcodes, disasm_data_buffer& params) {
@@ -599,6 +633,7 @@ private:
                     snprintf(buf, sizeof(buf), "dc.l   %s", it->second.c_str());
                 else
                     snprintf(buf, sizeof(buf), "dc.l   $%08x", p);
+#ifdef DUMP_BINARY
                 fprintf(ofp, "    %-40s; %06X:", buf, pc);
                 for (offs_t b = 0; b < 4; ++b) {
                     if ((b & 1) == 0)
@@ -607,6 +642,9 @@ private:
                 }
                 printEndLineComment(ofp, pc);
                 fprintf(ofp, "\n");
+#else
+                fprintf(ofp, "    %s\n", buf);
+#endif
             }
             fprintf(ofp, "\n");
             return;
@@ -621,6 +659,7 @@ private:
                     snprintf(buf, sizeof(buf), "dc.w   %s-%s", it->second.c_str(), labels[block.start].c_str());
                 else
                     snprintf(buf, sizeof(buf), "dc.w   $%04x", (uint16_t)offset);
+#ifdef DUMP_BINARY
                 fprintf(ofp, "    %-40s; %06X:", buf, pc);
                 for (offs_t b = 0; b < 2; ++b) {
                     if ((b & 1) == 0)
@@ -629,6 +668,9 @@ private:
                 }
                 printEndLineComment(ofp, pc);
                 fprintf(ofp, "\n");
+#else
+                fprintf(ofp, "    %s\n", buf);
+#endif
             }
             fprintf(ofp, "\n");
             return;
@@ -639,25 +681,36 @@ private:
                 char buf[64];
                 snprintf(buf, sizeof(buf), ".string \"%s\"", &buffer[block.start]);
 
+#ifdef DUMP_BINARY
                 fprintf(ofp, "    %-40s; %06X:\n", buf, block.start);
+#else
+                fprintf(ofp, "    %s\n", buf);
+#endif
                 fprintf(ofp, "\n");
             }
             return;
         case BlockKind::DATA:
             {
+                offs_t size = block.end - block.start;
+                if (size <= 0)
+                    return;
+
                 printLabelWithComment(ofp, block.start);
 
                 char buf[64];
                 snprintf(buf, sizeof(buf), ".string \"%s\"", &buffer[block.start]);
 
                 std::stringbuf bin;
-                offs_t size = block.end - block.start;
                 offs_t lineStart = block.start;
                 constexpr offs_t N = 16;
                 for (offs_t i = 0; i + 1 < size; i += 2) {
                     if (i % N == 0) {
                         if (i > 0) {
+#ifdef DUMP_BINARY
                             fprintf(ofp, "    %s    ; %06X:\n", bin.str().c_str(), lineStart);
+#else
+                            fprintf(ofp, "    %s\n", bin.str().c_str());
+#endif
                         }
                         lineStart = block.start + i;
                         bin.str("");
@@ -670,10 +723,19 @@ private:
                     size_t len = snprintf(hex, sizeof(hex), "$%04x", s);
                     bin.sputn(hex, len);
                 }
-                if (size >= 2)
+                if (size >= 2) {
+#ifdef DUMP_BINARY
                     fprintf(ofp, "    %s    ; %06X:\n", bin.str().c_str(), lineStart);
+#else
+                    fprintf(ofp, "    %s\n", bin.str().c_str());
+#endif
+                }
                 if ((size & 1) != 0) {
+#ifdef DUMP_BINARY
                     fprintf(ofp, "    dc.b    $%02x    ; %06X:\n", buffer[block.start + size - 1], block.start + size - 1);
+#else
+                    fprintf(ofp, "    dc.b    $%02x\n", buffer[block.start + size - 1]);
+#endif
                 }
                 fprintf(ofp, "\n");
             }
@@ -694,13 +756,25 @@ private:
 
             replaceLabel(s, pc);
 
-            fprintf(ofp, "    %-40s; %06X:", s.c_str(), pc);
+#ifdef DUMP_BINARY
+            fprintf(ofp, "    %-40s", s.c_str());
+            fprintf(ofp, "; %06X:", pc);
             for (offs_t b = 0; b < bytes; ++b) {
                 if ((b & 1) == 0)
                     fprintf(ofp, " ");
                 fprintf(ofp, "%02X", static_cast<int>(buffer[pc + b]));
             }
             printEndLineComment(ofp, pc);
+#else
+            auto itC = comments.find(pc);
+            if ((itC != comments.end() && itC->second.find("\\n") == std::string::npos) &&
+                labels.find(pc) == labels.end()) {
+                fprintf(ofp, "    %-40s", s.c_str());
+                printEndLineComment(ofp, pc);
+            } else {
+                fprintf(ofp, "    %s", s.c_str());
+            }
+#endif
             fprintf(ofp, "\n");
             pc += bytes;
 
@@ -820,6 +894,7 @@ int main(int argc, char *argv[]) {
         disasm.addData(addr, size);
     }
     disasm.disassemble();
+    disasm.output(stdout);
 
     return 0;
 }

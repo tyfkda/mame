@@ -17,6 +17,8 @@
 
 #include <bitset>
 
+#include "rayforce.h"
+
 
 class taito_f3_state : public driver_device
 {
@@ -455,6 +457,17 @@ private:
 	INTERRUPT_GEN_MEMBER(interrupt2);
 
 	void bubsympb_oki_map(address_map &map) ATTR_COLD;
+
+protected:  // デバッグ表示用
+	inline address_space& mainmem() { return m_maincpu->space(AS_PROGRAM); }
+
+	inline u8 read_byte(s32 addr) { return mainmem().read_byte(addr); };
+	inline u16 read_word(s32 addr) { return mainmem().read_word_unaligned(addr); };
+	inline u32 read_long(s32 addr) { return mainmem().read_dword_unaligned(addr); };
+
+	inline u8 global_byte(s16 offset) { return read_byte(RAM_MIDDLE + offset); };
+	inline u16 global_word(s16 offset) { return read_word(RAM_MIDDLE + offset); };
+	inline u32 global_long(s16 offset) { return read_long(RAM_MIDDLE + offset); };
 };
 
 #endif // MAME_TAITO_TAITO_F3_H
