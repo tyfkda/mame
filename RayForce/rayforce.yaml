@@ -135,6 +135,14 @@ labels:
   0x001E64: PrintHex4
   0x001E74: printHexNibble
   0x001ED0: PrintBcd6
+  0x001F7C: DecodeBg_Normal | 背景転送：順方向
+  0x002000: DecodeBg_RevCol | 背景転送：列逆方向
+  0x00208C: DecodeBg_RevRow | 背景転送：行逆方向
+  0x002116: DecodeBg_RevBoth | 背景転送：行・列逆方向
+  0x0021A8: DecodeBg_Normal_Trans | 背景転送：順方向・透過あり
+  0x002260: DecodeBg_RevCol_Trans | 背景転送：列逆方向・透過あり
+  0x002320: DecodeBg_RevRow_Trans | 背景転送：行逆方向・透過あり
+  0x0023DE: DecodeBg_RevBoth_Trans | 背景転送：行・列逆方向・透過あり
   0x0024C2: PrintInlineLargeText
   0x0024E6: PrintLargeHex1
   0x00252A: printLargeTextOneChr
@@ -194,6 +202,22 @@ labels:
   0x00A454: GetCos1024
   0x00A6C2: GetAngleAndDistance | In: (D0,D1)=元座標、(D2,D3)=目的座標\nOut: D0.b=方位角,D1.w=距離（近似値）
   0x00A6EA: GetAngleAndDistance_i | 8ビット下駄履きなし
+  0x013000: ResetLayer0Scroll | レイヤー０（最前面PF）のスクロール値をリセット
+  0x013024: ResetLayer1Scroll
+  0x013048: ResetLayer2Scroll
+  0x01306C: ResetLayer3Scroll
+  0x013090: DecodeBackgroundTiles | 背景パケットデータをVRAMへ展開するルーチン
+  0x01310A: UpdateTilemapRow | スクロール位置に応じてVRAMへ新しいタイル行を動的に書き込むルーチン
+  0x01320E: ExecuteAreaWorkTasks | (AreaWork,A5)等に登録されたエリア別の毎フレーム処理を順次実行
+  0x0132B6: UpdateCameraPosition | 自機の位置に合わせてカメラ（描画オフセット）を計算・更新
+  0x013434: SetupVideoRegistersArea3
+  0x013454: SetupVideoRegistersArea1
+  0x013474: SetupVideoRegistersArea5
+  0x013886: InitializeArea1 | エリア１の初期化：パレットロードやイベントタスク生成
+  0x013944: StartArea1 | エリア１の実行開始：背景ロード、スクロールタスク生成、メインループへ
+  0x013D6E: Area1MainLoop | エリア１のメイン更新ループ
+  0x014600: Area1_BgControl_Intro | エリア１背景制御：序盤の宇宙〜雲海上層
+  0x014A04: Area1_BgControl_Descent | エリア１背景制御：雲海降下中（下層が見える）
   0x01387E: Area01Proc
   0x015150: Area02Proc
   0x018204: Area03Proc
@@ -279,6 +303,7 @@ labels:
   # 0x030E08: moveLockonLaserLocking | ここが通常・ロック有効時ロックオンレーザー挙動のメイン
   0x030E66: moveLockonLaserHorming | ここが通常・ロック有効時ロックオンレーザー挙動のメイン、ターゲット座標へのホーミング
   0x012A78: AreaManagerTask | 9:エリア別初期化\nワークの初期化後、エリア別の処理に分岐
+  0x012C04: UpdateLayerScrollRegisters | AreaWork等の計算結果をスクロール用シャドウレジスタ(RAM)に反映する
   0x025D8A: PlayerManagerTask | 10:プレイヤーの管理タスク
   0x025DF0: LimitPlayerPositionX | プレイヤー座標を制限内に収める。Xだけ、Yは？\n$40~$4F, $50~5F, $70~7Fはヒット矩形？
   0x025F2C: UpdatePlayerDisplayAndHitbox | 自機の表示座標と判定情報の構築ルーチン
@@ -511,7 +536,7 @@ jumpTable:
   0x0104cc: 0x20
   0x012AC4: 0x20
   0x012F78: 0x54
-  0x0130D4: 0x20
+  0x0130D4: 0x20, DecodeBgFuncTable
   0x024A94: 0x0c
   0x025D0E: 0x10
   0x02890C: 0x40  # LockonSightFunctionTable
@@ -685,6 +710,7 @@ datas:
   0x009F76: 0x200, CosTable
   0x00A46C: 0x200, Sin256Table
   0x00B9E0: 16, AngleDistanceTable | 各2バイト、[0]=角度？、[1]=距離？  #: 0x2000, - 0xD9E0
+  0x012FF6: 0x0a
   0x0145C2: 0x3E
   0x017f80: 0x38
   0x0181F4: 0x0f
